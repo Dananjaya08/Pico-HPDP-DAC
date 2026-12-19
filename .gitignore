@@ -1,0 +1,8 @@
+﻿/old pico project/
+/dspi-base/
+/firmware/build/
+**/__pycache__/
+*.uf2
+*.elf
+*.hex
+*.bin
