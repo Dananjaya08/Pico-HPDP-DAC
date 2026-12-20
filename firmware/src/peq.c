@@ -53,6 +53,9 @@ static int16_t preamp_tenths;
 static _Atomic float requested_gain;
 static float gain_now, gain_target, gain_step;
 static unsigned gain_remaining;
+static atomic_uint requested_width;
+static float width_now, width_target, width_step;
+static unsigned width_remaining;
 static bool block_enabled;
 static uint32_t transition_frames_left;
 static float eq_wet_mix;
@@ -151,6 +154,9 @@ void peq_init(uint32_t sample_rate_hz)
     preamp_tenths = 0;
     requested_gain = gain_now = gain_target = 1.0f;
     gain_remaining = 0;
+    requested_width = 100u;
+    width_now = width_target = 1.0f;
+    width_remaining = 0;
     ready = dirty = reset_for_rate = false;
     block_enabled = true;
     transition_frames_left = 0u;
@@ -190,6 +196,12 @@ void peq_publish_core0(void)
 void peq_begin_block(void)
 {
     block_enabled = eq_enabled;
+    const float width = (float)atomic_load_explicit(&requested_width, memory_order_relaxed) / 100.0f;
+    if (width != width_target) {
+        width_target = width;
+        width_remaining = PEQ_TRANSITION_FRAMES;
+        width_step = (width_target - width_now) / PEQ_TRANSITION_FRAMES;
+    }
     const float gain = atomic_load_explicit(&requested_gain, memory_order_relaxed);
     if (gain != gain_target) {
         gain_target = gain;
@@ -225,6 +237,18 @@ bool peq_set_preamp(int16_t tenths_db)
     preamp_tenths = tenths_db;
     atomic_store_explicit(&requested_gain, powf(10.0f, tenths_db / 200.0f),
                           memory_order_relaxed);
+    return true;
+}
+
+uint8_t peq_get_width(void)
+{
+    return (uint8_t)atomic_load_explicit(&requested_width, memory_order_relaxed);
+}
+
+bool peq_set_width(uint8_t percent)
+{
+    if (percent > 150u) return false;
+    atomic_store_explicit(&requested_width, percent, memory_order_relaxed);
     return true;
 }
 
@@ -278,6 +302,23 @@ static int32_t float_to_pcm24(float value)
     return (int32_t)scaled;
 }
 
+static inline void output_frame(float l, float r, int32_t *left, int32_t *right)
+{
+    if (width_remaining) {
+        width_now += width_step;
+        if (--width_remaining == 0u) width_now = width_target;
+    }
+    // Preserve the exact original samples at unity, including hard-panned audio.
+    if (width_now != 1.0f) {
+        const float mid = 0.5f * (l + r);
+        const float side = 0.5f * (l - r) * width_now;
+        l = mid + side;
+        r = mid - side;
+    }
+    *left = float_to_pcm24(l);
+    *right = float_to_pcm24(r);
+}
+
 void peq_process_frame(int32_t *left, int32_t *right)
 {
     if (left == NULL || right == NULL) {
@@ -318,8 +359,7 @@ void peq_process_frame(int32_t *left, int32_t *right)
     const float left_normalized = (float)*left * gain_now / PEQ_PCM_SCALE;
     const float right_normalized = (float)*right * gain_now / PEQ_PCM_SCALE;
     if (eq_wet_mix == 0.0f) {
-        *left = float_to_pcm24(left_normalized);
-        *right = float_to_pcm24(right_normalized);
+        output_frame(left_normalized, right_normalized, left, right);
         return;
     }
     float output_left = left_normalized;
@@ -336,6 +376,6 @@ void peq_process_frame(int32_t *left, int32_t *right)
         s->z2[1] = c->b2 * output_right - c->a2 * next;
         output_right = next;
     }
-    *left = float_to_pcm24(left_normalized + eq_wet_mix * (output_left - left_normalized));
-    *right = float_to_pcm24(right_normalized + eq_wet_mix * (output_right - right_normalized));
+    output_frame(left_normalized + eq_wet_mix * (output_left - left_normalized),
+                 right_normalized + eq_wet_mix * (output_right - right_normalized), left, right);
 }

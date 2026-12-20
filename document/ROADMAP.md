@@ -10,6 +10,12 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 ## PEQ and DSP work
 
+- The user reported that stereo width passed a listening test. With EQ bypassed and width at 150%, the reported CPU reading was about 7–8%. With PEQ enabled at the same width, the user observed a maximum of 26%. These are app readings. Compare 100% versus 150% at the same rate and EQ state before estimating width overhead.
+- The user confirmed that bypass explained the flat red curve. Show an EQ BYPASSED label, dim the individual curves, keep the combined line at the preamp level during bypass and sync the app checkbox after OLED BACK toggles EQ.
+
+- Stereo width on `feature/stereo-width` runs after the PEQ wet/dry mix and before PCM24 saturation. Core 1 ramps the side gain over 128 frames. Mid is (L + R) / 2 and side is (L - R) / 2. The outputs are mid plus and minus the scaled side. At 100% the matrix is skipped. At 150% opposite-phase signals gain up to 3.52 dB. Width remains active when EQ is bypassed.
+- Follow the [controller instructions](../README.md#using-the-control-app-on-windows) for a listening test. Verify both rates, rapid changes, reset to original stereo and reconnect readback on hardware.
+
 - Implemented: ten-band PEQ supports peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, and all-pass filters with live HID control and OLED/button editing. All seven types use Q from 0.3 to 10. Band/global enable controls provide bypass.
 - Preserve smooth live updates while changing filter type or parameters.
 

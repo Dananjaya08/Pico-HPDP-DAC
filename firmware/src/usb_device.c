@@ -769,6 +769,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u32_put(&out[5], peq_get_sample_rate());
         out[9] = 1u; /* Preamp supported */
         hid_u16_put(&out[10], (uint16_t)peq_get_preamp());
+        out[12] = 1u; /* Stereo width supported */
+        out[13] = peq_get_width();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -814,6 +816,9 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
         return;
     }
+    case 0x07u: /* SET_WIDTH */
+        if (peq_set_width(in[3])) out[3] = 0u;
+        return;
     case 0x06u: /* SET_PREAMP */
         if (peq_set_preamp((int16_t)hid_u16_get(&in[3]))) out[3] = 0u;
         return;

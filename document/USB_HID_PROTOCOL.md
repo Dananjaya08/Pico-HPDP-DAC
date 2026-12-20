@@ -9,13 +9,15 @@ Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 
 GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in byte 3. SET_BAND uses byte 3 for band index, bytes 4–7 for unsigned little-endian frequency in Hz, bytes 8–9 for signed little-endian gain in centi-dB, bytes 10–11 for unsigned little-endian Q in milli-units, byte 12 for enabled (0 or 1), and byte 13 for filter type (`0` peaking, `1` low shelf, `2` high shelf, `3` low pass, `4` high pass, `5` band pass, `6` all pass). Existing band-enable and global-EQ-enable fields provide bypass, so command opcodes and packet layout stay unchanged. All types accept Q from 0.3 to 10. Older controllers used shelf slope S. Use the matching app. Frequency is 20 to 21608 Hz. Gain affects PK, LS and HS only.
 
 SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB (-240 to +120). GET_INFO byte 9 signals support with 1. GET_INFO bytes 10–11 and GET_STATUS bytes 12–13 report the requested gain in the same units. A successful SET returns status 0. Older builds leave byte 9 zero.
+
+SET_WIDTH takes an unsigned integer percentage at byte 3 (0 to 150). Values above 150 return status 1 without changing the target. GET_INFO byte 12 is 1 when supported and byte 13 reports the requested percentage. Older firmware returns zero for the capability flag. The controller disables width in that case. The 64-byte transport and existing fields are unchanged.
 
 ## Reply packets
 

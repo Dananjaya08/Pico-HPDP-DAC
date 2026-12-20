@@ -38,6 +38,14 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     <span id="headroom" style="color:#ffb06a"></span>
     <span class="spacer"></span><span id="status" class="status">Not connected</span>
   </div>
+  <section class="toolbar" aria-label="Stereo DSP">
+    <label class="toggle">Stereo width
+      <input id="widthDSP" style="width:clamp(130px,20vw,280px)" type="range" min="0" max="150" value="100" disabled>
+      <output id="widthValue" for="widthDSP" style="min-width:42px">100%</output>
+    </label>
+    <button id="widthReset" disabled>Original stereo</button>
+    <small>0% mono · 100% original · 150% wide. Independent of EQ bypass.</small>
+  </section>
   <section class="toolbar" aria-label="Device telemetry">
     <span>Core 0 work <b id="core0Load">--%</b></span>
     <span>Core 1 work <b id="core1Load">--%</b></span>
@@ -49,6 +57,14 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     <canvas id="graph" aria-label="Interactive equalizer frequency response graph"></canvas>
   </section>
   <section id="bands" class="bands" aria-label="Ten parametric equalizer bands"></section>
+  <details><summary>How to use the controller</summary>
+    <ol>
+      <li>Start at low host volume. Click Connect HID and select Pico DAC. After flashing, refresh with Ctrl+F5 first.</li>
+      <li>Drag a graph node to set frequency and gain. Scroll over it to adjust Q. Use the cards for exact values and filter types.</li>
+      <li>Try 115% width with a stereo track. Original stereo resets width. Lower the preamp if the clipping warning appears.</li>
+      <li>Changes are live. Disconnecting leaves them active until the DAC restarts.</li>
+    </ol>
+  </details>
   <details><summary>USB HID packet log</summary><div id="log"></div></details>
   <footer>Ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, or all-pass filters · live HID updates · settings are volatile until preset storage is added.</footer>
 </main>
@@ -81,6 +97,30 @@ function onInput(event){const a=new Uint8Array(event.data.buffer,event.data.byte
 async function command(op,fill=()=>{}){if(!device)throw Error("Connect to the DAC first");const id=seq++&255,a=new Uint8Array(64);a[0]=1;a[1]=op;a[2]=id;fill(a);const promise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error(`HID reply timeout for opcode ${op}, sequence ${id}`))},1400);pending.set(id,{op,resolve,reject,timer})});log("TX",`id=0 len=64 op=0x${op.toString(16).padStart(2,"0")} seq=${id} bytes=${[...a.slice(0,15)].map(x=>x.toString(16).padStart(2,"0")).join(" ")}`);try{await device.sendReport(0,a)}catch(e){const p=pending.get(id);if(p){clearTimeout(p.timer);pending.delete(id);p.reject(e)}}return promise}
 const preamp=document.querySelector("#preamp"),unity=document.querySelector("#unity");
 let preBusy=false,preRevision=0;
+const widthDSP=document.querySelector("#widthDSP"),widthReset=document.querySelector("#widthReset");
+let widthBusy=false;
+function showWidth(percent){
+  widthDSP.value=percent;
+  document.querySelector("#widthValue").textContent=percent+"%";
+  draw();
+}
+async function changeWidth(){
+  showWidth(Number(widthDSP.value));
+  if(widthBusy||widthDSP.disabled||!device)return;
+  widthBusy=true;
+  const session=device;
+  try{
+    let sent;
+    do{
+      sent=Number(widthDSP.value);
+      await command(7,a=>{a[3]=sent});
+    }while(device===session&&sent!==Number(widthDSP.value));
+  }catch(e){
+    if(device===session)status("Width update failed. Reconnect to read settings.","bad");
+  }finally{widthBusy=false}
+}
+widthDSP.oninput=changeWidth;
+widthReset.onclick=()=>{widthDSP.value=100;changeWidth()};
 function showPreamp(db){
   preamp.value=db;
   document.querySelector("#preValue").textContent=(db>0?"+":"")+db.toFixed(1)+" dB";
@@ -106,9 +146,9 @@ unity.onclick=()=>{preamp.value=0;changePreamp()};
 function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type}
 async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy;const a=await command(5);if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
-async function loadState(){const info=await command(1);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
+async function loadState(){const info=await command(1);widthDSP.disabled=widthReset.disabled=!info[12];showWidth(info[12]?info[13]:100);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();widthDSP.disabled=widthReset.disabled=true;showWidth(100);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",
@@ -152,7 +192,7 @@ function responseDb(f,b){if(!b.enabled)return 0;const sr=sampleRate,w=2*Math.PI*
 function totalDb(f){let v=Number(preamp.value);if(!enabledBox.checked)return v;for(const b of bands)v+=responseDb(f,b);return v}
 function draw(){const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,rect.width),h=Math.max(1,rect.height);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const p={l:58,r:w-18,t:15,b:h-29},lo=Math.log10(20),span=Math.log10(20000)-lo;const x=f=>p.l+(Math.log10(Math.max(20,Math.min(20000,f)))-lo)/span*(p.r-p.l),y=db=>p.t+(24-Math.max(-24,Math.min(24,db)))/48*(p.b-p.t);ctx.font="11px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";for(let db=-24;db<=24;db+=6){const yy=y(db);ctx.strokeStyle=db===0?"#777":"#383838";ctx.setLineDash(db===0?[5,4]:[]);ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(p.r,yy);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(`${db>0?"+":""}${db} dB`,p.l-7,yy)}ctx.setLineDash([]);const ticks=[20,50,100,200,500,1000,2000,5000,10000,20000];ctx.textAlign="center";ctx.textBaseline="top";for(const f of ticks){const xx=x(f);ctx.strokeStyle="#303030";ctx.beginPath();ctx.moveTo(xx,p.t);ctx.lineTo(xx,p.b);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(f>=1000?`${f/1000}k`:String(f),xx,p.b+7)}
   for(let i=0;i<10;i++){ctx.beginPath();for(let j=0;j<=220;j++){const f=20*1000**(j/220),yy=y(responseDb(f,bands[i]));if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}ctx.strokeStyle=bands[i].enabled?COLORS[i]+"99":"#55555555";ctx.lineWidth=i===selected?1.7:1;ctx.stroke()}
-  let peak=-Infinity;ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),db=totalDb(f),yy=y(db);peak=Math.max(peak,db);if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}document.querySelector("#headroom").textContent=peak>0.05?"Possible clipping (+"+peak.toFixed(1)+" dB)":"";ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
+  let peak=-Infinity;ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),db=totalDb(f),yy=y(db);peak=Math.max(peak,db);if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}peak+=20*Math.log10(Math.max(1,Number(widthDSP.value)/100));document.querySelector("#headroom").textContent=peak>0.05?"Possible clipping (+"+peak.toFixed(1)+" dB)":"";ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
   bands.forEach((b,i)=>{const xx=x(b.frequency_hz),yy=y(totalDb(b.frequency_hz));ctx.beginPath();ctx.arc(xx,yy,i===selected?9:7,0,Math.PI*2);ctx.fillStyle=b.enabled?COLORS[i]:"#555";ctx.fill();ctx.lineWidth=i===selected?3:1.5;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#fff";ctx.font="bold 10px Segoe UI";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),xx,yy)})}
 function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function freqAt(px){const r=canvas.getBoundingClientRect(),left=58,right=r.width-18,t=Math.max(0,Math.min(1,(px-left)/(right-left)));return 20*1000**t}
