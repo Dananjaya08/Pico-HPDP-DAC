@@ -9,6 +9,7 @@
 #include "hardware/structs/pio.h"
 #include "audio_ring.h"
 #include "i2s_audio.h"
+#include "peq.h"
 #include "i2s_tone.pio.h"
 #include "i2s_tone_config.h"
 #include "i2s_tone_samples.h"
@@ -121,8 +122,19 @@ static void apply_audio_rate_from_dma_irq(uint32_t rate_hz)
         set_i2s_divider_q8(next_44100_divider_q8());
     }
     audio_rate_hz = rate_hz;
+    peq_set_sample_rate(rate_hz);
 }
 
+static void pack_stream_frame(
+    const audio_frame_t *frame,
+    uint32_t fade_level,
+    uint32_t *destination)
+{
+    int32_t left = i2s_audio_scale_sample(frame->left, fade_level);
+    int32_t right = i2s_audio_scale_sample(frame->right, fade_level);
+    peq_process_frame(&left, &right);
+    i2s_pack_frame(left, right, destination);
+}
 static void fill_rate_change_fade_out(
     uint32_t channel_index,
     bool audio_stream_active)
@@ -147,10 +159,8 @@ static void fill_rate_change_fade_out(
 
             const uint32_t fade_level =
                 (initial_level * (frames - frame_index - 1u)) / frames;
-            i2s_pack_frame(
-                i2s_audio_scale_sample(frame.left, fade_level),
-                i2s_audio_scale_sample(frame.right, fade_level),
-                &buffer[frame_index * I2S_TONE_WORDS_PER_FRAME]);
+            pack_stream_frame(&frame, fade_level,
+                              &buffer[frame_index * I2S_TONE_WORDS_PER_FRAME]);
         }
     } else if (!audio_stream_active && !tone_test_disabled && tone_active) {
         i2s_tone_fill_dma_buffer(buffer);
@@ -269,10 +279,7 @@ static void dma_irq_handler(void)
                             available_frames;
                         uint32_t *const destination =
                             &dma_buffers[channel_index][frame_index * 2u];
-                        i2s_pack_frame(
-                            i2s_audio_scale_sample(frame.left, fade_level),
-                            i2s_audio_scale_sample(frame.right, fade_level),
-                            destination);
+                        pack_stream_frame(&frame, fade_level, destination);
                     }
 
                     ++underruns;
@@ -291,12 +298,7 @@ static void dma_irq_handler(void)
                         i2s_audio_fade_advance(&stream_fade, true);
                         uint32_t *const destination =
                             &dma_buffers[channel_index][frame_index * 2u];
-                        i2s_pack_frame(
-                            i2s_audio_scale_sample(
-                                frame.left, stream_fade.level_q15),
-                            i2s_audio_scale_sample(
-                                frame.right, stream_fade.level_q15),
-                            destination);
+                        pack_stream_frame(&frame, stream_fade.level_q15, destination);
                     }
 
                     if (available_frames <

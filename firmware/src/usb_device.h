@@ -18,8 +18,17 @@ typedef struct {
     uint32_t unexpected_by_size[USB_UNEXPECTED_SIZE_BIN_COUNT];
 } usb_audio_stats_t;
 
+typedef struct {
+    uint32_t rx_lines;
+    uint32_t tx_bytes;
+    uint16_t tx_pending_bytes;
+    uint32_t tx_queue_drops;
+} usb_cdc_stats_t;
+
 bool usb_audio_stream_active(void);
+void usb_device_cdc_task(void);
 void usb_audio_feedback_set_rate(uint32_t sample_rate_hz);
 usb_audio_stats_t usb_audio_take_stats(void);
+usb_cdc_stats_t usb_device_cdc_stats(void);
 
 #endif

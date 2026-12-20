@@ -1,4 +1,4 @@
-﻿# Pico DAC v1
+# Pico DAC v1
 
 Firmware for the Waveshare RP2350-Plus 16 MB, PCM5102A, OLED, and four-button USB DAC.
 
@@ -22,3 +22,7 @@ The generated UF2 is firmware/build/pico_dac_stage3a.uf2.
 - main holds the known baseline.
 - Create feature branches for firmware work, starting with feature/peq.
 - Keep generated build output and the old copied project out of this repository.
+
+## PEQ development
+
+Branch feature/peq adds a 10-band peaking EQ, OLED/button editor, and newline JSON control over the USB CDC interface. A small Tkinter controller is available in `peq_controller.py`; setup and protocol details are in `document/CDC_PEQ_PROTOCOL.md`. Settings are currently RAM-only. The firmware and controller have not yet been tested together on hardware. The main branch remains the brief-tested UAC2 baseline.

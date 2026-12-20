@@ -13,6 +13,7 @@
 #include "i2s_tone_config.h"
 #include "oled.h"
 #include "oled_ui.h"
+#include "peq.h"
 
 #ifndef FW_GIT_SHA
 #define FW_GIT_SHA "unknown"
@@ -39,6 +40,7 @@ int main(void)
         }
     }
 
+    peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
     const bool i2s_started = i2s_tone_init();
     if (i2s_started) {
         printf("Pico DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
@@ -64,6 +66,7 @@ int main(void)
 
     while (true) {
         tud_task();
+        usb_device_cdc_task();
         if (i2s_started) {
             i2s_tone_poll();
             const uint32_t applied_rate_hz = i2s_tone_sample_rate_hz();
@@ -77,11 +80,7 @@ int main(void)
 
         const uint64_t now_us = time_us_64();
         buttons_poll(now_us);
-        oled_ui_update(
-            now_us,
-            clock_get_hz(clk_sys) / 1000000u,
-            i2s_started && last_tone_active,
-            buttons_get_mask());
+        oled_ui_update(now_us, buttons_take_pressed_mask());
         oled_flush_step();
 
         if (now_us >= next_report_us) {
@@ -101,6 +100,16 @@ int main(void)
                    clock_get_hz(clk_peri),
                    (unsigned long long)(now_us / 1000),
                    oled_get_flush_max_us());
+
+            const usb_cdc_stats_t cdc_stats = usb_device_cdc_stats();
+            printf("cdc_rx_lines=%" PRIu32
+                   " cdc_tx_bytes=%" PRIu32
+                   " cdc_tx_pending=%u"
+                   " cdc_tx_queue_drops=%" PRIu32 "\r\n",
+                   cdc_stats.rx_lines,
+                   cdc_stats.tx_bytes,
+                   (unsigned)cdc_stats.tx_pending_bytes,
+                   cdc_stats.tx_queue_drops);
 
             const usb_audio_stats_t usb_stats = usb_audio_take_stats();
             const uint64_t usb_rx_bytes_per_second =

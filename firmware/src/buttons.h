@@ -22,5 +22,6 @@ void buttons_init(void);
 void buttons_poll(uint64_t now_us);
 bool button_is_pressed(button_id_t id);
 uint8_t buttons_get_mask(void);
+uint8_t buttons_take_pressed_mask(void);
 
 #endif

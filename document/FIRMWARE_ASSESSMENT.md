@@ -1,8 +1,10 @@
-﻿# Firmware Assessment — Active RP2350 Project
+# Firmware Assessment — Active RP2350 Project
 
 ## Source and confidence
 
 This assessment summarizes the read-only report supplied by the user's Agy agent. Paths and line references below point to the local project at E:\vibe code\pico dac; those files have not yet been copied into this workspace for direct verification. Distinguish code findings from README claims and user-reported hardware tests.
+
+The sections through “Source locations cited by Agy” preserve the original assessment of the baseline snapshot. The current feature-branch changes and build status are recorded in “PEQ implementation on feature/peq” below.
 
 ## Overview
 
@@ -125,3 +127,20 @@ Built from E:\vibe code\tool\app\bin\pico dac v1\firmware using the installed Pi
 ## User hardware check
 
 After flashing firmware/build/pico_dac_stage3a.uf2, the user reported that it worked and the OLED display appeared during a test lasting a few seconds. This is a brief user-reported hardware check, not a long-duration stability test. UART logging was assumed to work but was not directly checked or confirmed.
+
+## PEQ implementation on feature/peq
+
+The current uncommitted feature branch adds a ten-band RBJ peaking-biquad engine in firmware/src/peq.c. Default center frequencies are 31.25, 62.5, 125, 250, 500, 1000, 2000, 4000, 8000, and 16000 Hz; default gain is 0 dB and Q is 1.0. The OLED and four buttons edit band, frequency, gain, Q, and per-band enable. BACK toggles global EQ bypass. Supported gain range is -12 to +12 dB and Q range is 0.3 to 10; frequency must remain below 49% of the active sample rate.
+
+The EQ is inserted in the USB-to-I2S DMA path after the existing output attenuation/fade. Coefficients are recalculated when the active sample rate changes. EQ settings currently exist only in RAM; presets and flash persistence are not implemented.
+
+CDC now accepts newline-delimited JSON commands for state readback, global enable/bypass, and band updates. Replies are queued and sent incrementally from the main loop so a slow CDC reader cannot block UI servicing. The CDC drain uses TinyUSB CDC instance 0; the USB descriptor's CDC interface number is 2 and is not a CDC instance index. `peq_controller.py` is a lightweight Tkinter interface for all ten bands, with a response graph and live updates over the CDC COM port. Its setup and protocol are documented in `document/CDC_PEQ_PROTOCOL.md`.
+
+This feature branch compiled successfully but has not been flashed. The only hardware-tested image remains the baseline commit on main.
+
+## PEQ feature build result
+
+- Branch: feature/peq, based on baseline commit d1a84ae.
+- CMake configure and Ninja compile/link completed for the Waveshare RP2350-Plus 16 MB target using Pico SDK 2.3.1 and GCC 15.2.1.
+- The PEQ-only image before CDC changes produced UF2 firmware/build/pico_dac_stage3a.uf2 (108,032 bytes) and ELF firmware/build/pico_dac_stage3a.elf (928,488 bytes).
+- The CDC protocol and non-blocking reply queue, including the CDC instance-index correction, compiled successfully with the installed Pico SDK 2.3.1 toolchain. The current UF2 is 147,456 bytes. It has not been flashed; live app-to-device behavior remains unverified.

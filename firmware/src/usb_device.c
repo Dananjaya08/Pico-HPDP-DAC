@@ -1,9 +1,13 @@
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "audio_ring.h"
 #include "hardware/sync.h"
 #include "i2s_tone.h"
+#include "peq.h"
 #include "pico/time.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
@@ -494,24 +498,200 @@ usb_audio_stats_t usb_audio_take_stats(void)
     return stats;
 }
 
+static char cdc_command_line[192];
+static uint16_t cdc_command_length;
+static bool cdc_discard_line;
+#define CDC_TX_QUEUE_SIZE 2048u
+#define CDC_INSTANCE 0u
+static char cdc_tx_queue[CDC_TX_QUEUE_SIZE];
+static uint16_t cdc_tx_head;
+static uint16_t cdc_tx_tail;
+static uint16_t cdc_tx_used;
+static uint32_t cdc_rx_lines;
+static uint32_t cdc_tx_bytes;
+static uint32_t cdc_tx_queue_drops;
+
+static const char *json_value(const char *line, const char *key)
+{
+    char needle[40];
+    (void)snprintf(needle, sizeof(needle), "\"%s\"", key);
+    const char *value = strstr(line, needle);
+    if (value == NULL) return NULL;
+    value = strchr(value + strlen(needle), ':');
+    if (value == NULL) return NULL;
+    do { ++value; } while (*value == ' ' || *value == '\t');
+    return value;
+}
+
+static bool json_number(const char *line, const char *key, float *out)
+{
+    const char *value = json_value(line, key);
+    if (value == NULL) return false;
+    char *end = NULL;
+    const float parsed = strtof(value, &end);
+    if (end == value || !isfinite(parsed)) return false;
+    *out = parsed;
+    return true;
+}
+
+static bool json_bool(const char *line, const char *key, bool *out)
+{
+    const char *value = json_value(line, key);
+    if (value == NULL) return false;
+    if (strncmp(value, "true", 4u) == 0) { *out = true; return true; }
+    if (strncmp(value, "false", 5u) == 0) { *out = false; return true; }
+    return false;
+}
+
+static bool cdc_queue_line(const char *line)
+{
+    const size_t length = strlen(line);
+    if (length + 2u > CDC_TX_QUEUE_SIZE - cdc_tx_used) {
+        ++cdc_tx_queue_drops;
+        return false;
+    }
+    for (size_t i = 0u; i < length; ++i) {
+        cdc_tx_queue[cdc_tx_head] = line[i];
+        cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
+    }
+    cdc_tx_queue[cdc_tx_head] = '\r';
+    cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
+    cdc_tx_queue[cdc_tx_head] = '\n';
+    cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
+    cdc_tx_used = (uint16_t)(cdc_tx_used + length + 2u);
+    return true;
+}
+
+void usb_device_cdc_task(void)
+{
+    if (cdc_tx_used == 0u || !tud_cdc_n_connected(CDC_INSTANCE)) {
+        return;
+    }
+
+    uint32_t available = tud_cdc_n_write_available(CDC_INSTANCE);
+    if (available > 64u) available = 64u;
+    const uint32_t contiguous = CDC_TX_QUEUE_SIZE - cdc_tx_tail;
+    if (available > contiguous) available = contiguous;
+    if (available > cdc_tx_used) available = cdc_tx_used;
+    if (available == 0u) return;
+
+    const uint32_t written = tud_cdc_n_write(
+        CDC_INSTANCE, &cdc_tx_queue[cdc_tx_tail], available);
+    cdc_tx_tail = (uint16_t)((cdc_tx_tail + written) % CDC_TX_QUEUE_SIZE);
+    cdc_tx_used = (uint16_t)(cdc_tx_used - written);
+    cdc_tx_bytes += written;
+    if (written > 0u) tud_cdc_n_write_flush(CDC_INSTANCE);
+}
+
+usb_cdc_stats_t usb_device_cdc_stats(void)
+{
+    const usb_cdc_stats_t stats = {
+        .rx_lines = cdc_rx_lines,
+        .tx_bytes = cdc_tx_bytes,
+        .tx_pending_bytes = cdc_tx_used,
+        .tx_queue_drops = cdc_tx_queue_drops,
+    };
+    return stats;
+}
+
+static void cdc_reply_error(const char *message)
+{
+    char response[128];
+    (void)snprintf(response, sizeof(response),
+                   "{\"ok\":false,\"error\":\"%s\"}", message);
+    (void)cdc_queue_line(response);
+}
+
+static void cdc_handle_command(const char *line)
+{
+    const char *cmd = json_value(line, "cmd");
+    if (cmd == NULL || *cmd != '"') {
+        cdc_reply_error("missing cmd");
+        return;
+    }
+    ++cmd;
+
+    if (strncmp(cmd, "get_state\"", 10u) == 0) {
+        char response[128];
+        (void)snprintf(response, sizeof(response),
+            "{\"type\":\"state\",\"eq_enabled\":%s,\"sample_rate_hz\":%" PRIu32 "}",
+            peq_get_enabled() ? "true" : "false", peq_get_sample_rate());
+        (void)cdc_queue_line(response);
+        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+            peq_band_t band;
+            (void)peq_get_band(i, &band);
+            (void)snprintf(response, sizeof(response),
+                "{\"type\":\"band\",\"index\":%u,\"frequency_hz\":%.2f,\"gain_db\":%.2f,\"q\":%.2f,\"enabled\":%s}",
+                (unsigned)i, band.frequency_hz, band.gain_db, band.q,
+                band.enabled ? "true" : "false");
+            (void)cdc_queue_line(response);
+        }
+        (void)cdc_queue_line("{\"type\":\"done\"}");
+        return;
+    }
+
+    if (strncmp(cmd, "set_enabled\"", 12u) == 0) {
+        bool enabled;
+        if (!json_bool(line, "enabled", &enabled)) {
+            cdc_reply_error("invalid enabled");
+            return;
+        }
+        peq_set_enabled(enabled);
+        (void)cdc_queue_line("{\"ok\":true}");
+        return;
+    }
+
+    if (strncmp(cmd, "set_band\"", 9u) == 0) {
+        float index_value, frequency, gain, q;
+        bool enabled;
+        if (!json_number(line, "index", &index_value) || index_value < 0.0f ||
+            index_value >= (float)PEQ_BAND_COUNT ||
+            floorf(index_value) != index_value ||
+            !json_number(line, "frequency_hz", &frequency) ||
+            !json_number(line, "gain_db", &gain) ||
+            !json_number(line, "q", &q) ||
+            !json_bool(line, "enabled", &enabled)) {
+            cdc_reply_error("invalid band fields");
+            return;
+        }
+        const peq_band_t band = {frequency, gain, q, enabled};
+        if (!peq_set_band((uint8_t)index_value, &band)) {
+            cdc_reply_error("band out of range");
+            return;
+        }
+        (void)cdc_queue_line("{\"ok\":true}");
+        return;
+    }
+
+    cdc_reply_error("unknown cmd");
+}
+
 void tud_cdc_rx_cb(uint8_t interface_number)
 {
     uint8_t buffer[64];
-
-    while (tud_cdc_n_available(interface_number) > 0) {
-        const uint32_t count =
-            tud_cdc_n_read(interface_number, buffer, sizeof(buffer));
-        if (count == 0) {
-            break;
+    while (tud_cdc_n_available(interface_number) > 0u) {
+        const uint32_t count = tud_cdc_n_read(interface_number, buffer, sizeof(buffer));
+        for (uint32_t i = 0u; i < count; ++i) {
+            const char ch = (char)buffer[i];
+            if (ch == '\n') {
+                if (!cdc_discard_line && cdc_command_length > 0u) {
+                    cdc_command_line[cdc_command_length] = '\0';
+                    ++cdc_rx_lines;
+                    printf("cdc_rx_line=%" PRIu32 " bytes=%u\r\n",
+                           cdc_rx_lines, (unsigned)cdc_command_length);
+                    cdc_handle_command(cdc_command_line);
+                }
+                cdc_command_length = 0u;
+                cdc_discard_line = false;
+            } else if (ch != '\r') {
+                if (cdc_command_length + 1u < sizeof(cdc_command_line)) {
+                    cdc_command_line[cdc_command_length++] = ch;
+                } else {
+                    cdc_command_length = 0u;
+                    cdc_discard_line = true;
+                }
+            }
         }
-
-        const uint32_t written =
-            tud_cdc_n_write(interface_number, buffer, count);
-        if (written != count) {
-            printf("CDC echo incomplete received=%" PRIu32 " written=%" PRIu32 "\r\n",
-                   count,
-                   written);
-        }
-        tud_cdc_n_write_flush(interface_number);
+        if (count == 0u) break;
     }
 }

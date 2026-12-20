@@ -21,11 +21,13 @@ static button_state_t buttons[BTN_COUNT] = {
 };
 
 static uint8_t stable_mask = 0;
+static uint8_t pressed_events = 0;
 
 void buttons_init(void)
 {
     const uint64_t now_us = time_us_64();
     stable_mask = 0;
+    pressed_events = 0;
 
     for (uint8_t i = 0; i < (uint8_t)BTN_COUNT; ++i) {
         gpio_init(buttons[i].gpio);
@@ -56,6 +58,7 @@ void buttons_poll(uint64_t now_us)
             buttons[i].stable_pressed = buttons[i].raw_pressed;
             if (buttons[i].stable_pressed) {
                 stable_mask |= (uint8_t)(1u << i);
+                pressed_events |= (uint8_t)(1u << i);
             } else {
                 stable_mask &= (uint8_t)~(1u << i);
             }
@@ -78,4 +81,11 @@ bool button_is_pressed(button_id_t id)
 uint8_t buttons_get_mask(void)
 {
     return stable_mask;
+}
+
+uint8_t buttons_take_pressed_mask(void)
+{
+    const uint8_t events = pressed_events;
+    pressed_events = 0;
+    return events;
 }
