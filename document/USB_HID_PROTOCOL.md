@@ -9,7 +9,7 @@ Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED, `0x09` SET_BASS, `0x0A` SET_LIMITER, `0x0B` GET_LIMITER |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 
@@ -20,6 +20,10 @@ SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB 
 SET_WIDTH takes an unsigned integer percentage at byte 3 (0 to 150). Values above 150 return status 1 without changing the target. GET_INFO byte 12 is 1 when supported and byte 13 reports the requested percentage. Older firmware returns zero for the capability flag. The controller disables width in that case. The 64-byte transport and existing fields are unchanged.
 
 SET_CROSSFEED takes a whole percentage in byte 3. Zero disables it. Values above 30 return status 1 and preserve the current setting. GET_INFO byte 14 reports the maximum (30, or zero on older firmware) and byte 15 reports the requested percentage. Use the same 64-byte reports on EP2.
+
+SET_BASS uses byte 3 for unsigned half-dB steps from 0 (off) to 12 (+6 dB). Invalid values return status 1 without changing the target. GET_INFO bytes 16 and 17 contain the maximum and requested step count respectively. A zero maximum means unsupported.
+
+GET_INFO bytes 18 and 19 indicate limiter support and requested enable state. Older firmware leaves byte 18 zero. SET_LIMITER accepts byte 3 equal to 0 (bypass) or 1 (on). Other values return status 1. GET_LIMITER returns the requested switch in byte 4 and peak gain reduction as an unsigned little-endian hundredths of a dB in bytes 5–6. A read starts a new peak window at the DMA block boundary. The visible app polls every 200 ms independently of device telemetry. The meter is shared across readers.
 
 ## Reply packets
 

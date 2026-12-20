@@ -14,6 +14,8 @@
 
 bool oled_init(void);
 bool oled_is_present(void);
+bool oled_set_contrast(uint8_t contrast);
+bool oled_set_power(bool on);
 void oled_clear(void);
 void oled_set_pixel(int x, int y, bool on);
 void oled_draw_char(int x, int y, char c, uint8_t scale, bool inv);

@@ -37,7 +37,11 @@ bool peq_set_preamp(int16_t tenths_db);
 // 0..30% opposite-channel contribution at DC. Zero disables crossfeed.
 uint8_t peq_get_crossfeed(void);
 bool peq_set_crossfeed(uint8_t percent);
-void peq_reset_crossfeed_history(void);
+void peq_reset_spatial_history(void);
+
+// Independent 120 Hz bass shelf, in half-dB steps from 0 to 12.
+uint8_t peq_get_bass_steps(void);
+bool peq_set_bass_steps(uint8_t steps);
 
 // Stereo width is independent of EQ bypass. 100% is transparent.
 uint8_t peq_get_width(void);
@@ -49,7 +53,17 @@ void peq_set_enabled(bool enabled);
 bool peq_get_band(uint8_t index, peq_band_t *band);
 bool peq_set_band(uint8_t index, const peq_band_t *band);
 
-/* Input and output are sign-extended PCM24. Call from the audio DMA IRQ. */
-void peq_process_frame(int32_t *left, int32_t *right);
+// Keep headroom through DSP until the output limiter has run.
+void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right);
+int32_t peq_to_pcm24(float value);
+
+// Standalone chain without lookahead for direct PEQ processing and host tests.
+static inline void peq_process_frame(int32_t *left, int32_t *right)
+{
+    float l, r;
+    peq_process_float(*left, *right, &l, &r);
+    *left = peq_to_pcm24(l);
+    *right = peq_to_pcm24(r);
+}
 
 #endif

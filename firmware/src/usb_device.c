@@ -7,6 +7,7 @@
 #include "hardware/sync.h"
 #include "i2s_tone.h"
 #include "peq.h"
+#include "limiter.h"
 #include "pico/time.h"
 #include "system_monitor.h"
 #include "tusb.h"
@@ -773,6 +774,10 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[13] = peq_get_width();
         out[14] = 30u; /* Maximum supported crossfeed percentage */
         out[15] = peq_get_crossfeed();
+        out[16] = 12u; /* Bass boost in half-dB steps */
+        out[17] = peq_get_bass_steps();
+        out[18] = 1u; /* Stereo limiter and meter supported */
+        out[19] = limiter_get_enabled();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -818,6 +823,19 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
         return;
     }
+    case 0x0au: /* SET_LIMITER */
+        if (in[3] > 1u) return;
+        limiter_set_enabled(in[3] != 0u);
+        out[3] = 0u;
+        return;
+    case 0x0bu: /* GET_LIMITER */
+        out[3] = 0u;
+        out[4] = limiter_get_enabled();
+        hid_u16_put(&out[5], limiter_take_reduction_cdb());
+        return;
+    case 0x09u: /* SET_BASS */
+        if (peq_set_bass_steps(in[3])) out[3] = 0u;
+        return;
     case 0x08u: /* SET_CROSSFEED */
         if (peq_set_crossfeed(in[3])) out[3] = 0u;
         return;

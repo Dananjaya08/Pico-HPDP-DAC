@@ -23,7 +23,7 @@ static void settle(void)
 
 static double transfer(unsigned rate, unsigned hz)
 {
-    peq_reset_crossfeed_history();
+    peq_reset_spatial_history();
     double in = 0, out = 0;
     for (unsigned n = 0; n < rate / 5; ++n) {
         int32_t x = (int32_t)(1000000 * sin(6.283185307179586 * hz * n / rate));
@@ -53,7 +53,7 @@ int main(void)
             assert(low > 0.295 && low < 0.300 && high < 0.03);
             printf("%u Hz, bypass %d: opposite channel at 100 Hz %.4f, 8 kHz %.4f\n",
                    rate,bypass,low,high);
-            peq_reset_crossfeed_history();
+            peq_reset_spatial_history();
             for (int n = 0; n < 300; ++n) sample(0,1000000);
             assert(abs(sample(0,1000000)-700000) < 2);
             assert(peq_set_width(0));

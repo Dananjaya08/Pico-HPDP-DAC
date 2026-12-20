@@ -10,6 +10,15 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 ## PEQ and DSP work
 
+- On 2026-12-21 the user still heard distortion with the revised limiter and 20 Ω IEMs connected to the line output. Repeat with the PCM5102A feeding a headphone amplifier, compare the same track at matched listening levels and check USB and DMA counters. Keep this open until the source of distortion is isolated.
+
+- The stereo-linked limiter runs after width and before PCM24 conversion. The stream fade follows the delay. At 44.1 and 48 kHz the delay is 44 and 48 frames respectively, including in bypass. Two adjacent peak windows cover the delay. Peaks requiring the current gain reduction restart a 26 ms hold to prevent gain recovery between bass peaks. A linked gain ramp attacks within lookahead and returns toward unity with a 100 ms time constant. The final sample guard handles live re-enabling.
+- The +10 dB host stress test in `firmware/tests/limiter.c` measures residual RMS relative to the fitted sine after one second of settling. At 48 kHz the 40 Hz result dropped from 2.08482% to 0.00004% with the release hold. These digital results exclude the DAC and connected load. Retest music through a headphone amplifier.
+- Host tests cover delay, linked gain, ceiling, release, meter windows, bypass and combined processing at both rates. Check live sound, USB rate changes, Core 1 load, maximum IRQ time and underruns on the board before marking this stage verified.
+
+- Crossfeed passed the listening test and was committed as `57390bc`. The next branch, `feature/bass-enhancement`, adds a separate bass control after PEQ and before crossfeed and width. A fixed +6 dB low shelf at 120 Hz with Q 0.707 blends with the dry signal over 128 frames. Core 0 computes the mix for each half-dB target at startup. Core 1 skips the filter at zero. This stays independent of PEQ bypass and defaults to off.
+- Bass host tests cover all 13 settings, both rates, EQ on and off, channel isolation and reset. Hardware listening and load checks are pending. Check the clipping warning and allow preamp headroom for combined boosts.
+
 - Headphone crossfeed on `feature/headphone-crossfeed` uses a 700 Hz one-pole low-pass on the stereo difference after PEQ. Core 1 subtracts twice the mix times the filtered side from the side signal before applying width. It leaves mid unchanged. The 0–30% control ramps over 128 frames and starts at zero. Clear history on stream start, rate change and completed fade to off.
 - Host tests in `firmware/tests/crossfeed.c` verified both rates and EQ bypass states. At 30% with original width the opposite channel measured 29.7% amplitude at 100 Hz and about 2.8% at 8 kHz. Chrome passed simulated HID readback, rapid updates, reset and legacy controls.
 - **Crossfeed working · 2026-12-21** — The user confirmed an audible difference on the DAC during the headphone listening test. CPU load appeared similar with crossfeed enabled. The exact processing cost has not been measured.

@@ -59,17 +59,26 @@ static unsigned width_remaining;
 static atomic_uint requested_crossfeed;
 static float feed_now, feed_target, feed_step, feed_alpha, side_low;
 static unsigned feed_remaining;
+#define BASS_MAX_STEPS 12u
+static atomic_uint requested_bass;
+static float bass_mix[BASS_MAX_STEPS + 1u];
+static float bass_now, bass_target, bass_step;
+static unsigned bass_remaining;
+static peq_coeff_t bass_44100, bass_48000, bass_coeff;
+static peq_state_t bass_state;
 
 // 1 - exp(-2*pi*700/fs), prepared for the two supported USB rates.
-static void crossfeed_rate(uint32_t rate)
+static void spatial_rate(uint32_t rate)
 {
     feed_alpha = rate == 44100u ? 0.094921049f : 0.087557114f;
-    peq_reset_crossfeed_history();
+    bass_coeff = rate == 44100u ? bass_44100 : bass_48000;
+    peq_reset_spatial_history();
 }
 
-void peq_reset_crossfeed_history(void)
+void peq_reset_spatial_history(void)
 {
     side_low = 0.0f;
+    bass_state = (peq_state_t){0};
 }
 static bool block_enabled;
 static uint32_t transition_frames_left;
@@ -169,10 +178,24 @@ void peq_init(uint32_t sample_rate_hz)
     preamp_tenths = 0;
     requested_gain = gain_now = gain_target = 1.0f;
     gain_remaining = 0;
+    // Prepare a fixed low shelf on Core 0. Ramping its mix keeps the poles
+    // and delay states stable during live changes.
+    const peq_band_t bass = {
+        .type = PEQ_FILTER_LOW_SHELF, .frequency_hz = 120.0f,
+        .gain_db = 6.0f, .q = 0.70710678f, .enabled = true
+    };
+    bass_44100 = make_coeff(&bass, 44100u);
+    bass_48000 = make_coeff(&bass, 48000u);
+    for (unsigned i = 0; i <= BASS_MAX_STEPS; ++i) {
+        bass_mix[i] = (powf(10.0f, i / 40.0f) - 1.0f) / (powf(10.0f, 0.3f) - 1.0f);
+    }
+    requested_bass = 0u;
+    bass_now = bass_target = 0.0f;
+    bass_remaining = 0;
     requested_crossfeed = 0u;
     feed_now = feed_target = 0.0f;
     feed_remaining = 0;
-    crossfeed_rate(sample_rate_hz);
+    spatial_rate(sample_rate_hz);
     requested_width = 100u;
     width_now = width_target = 1.0f;
     width_remaining = 0;
@@ -201,7 +224,7 @@ void peq_set_sample_rate(uint32_t sample_rate_hz)
 
     current_sample_rate_hz = sample_rate_hz;
     reset_filter_states();
-    crossfeed_rate(sample_rate_hz);
+    spatial_rate(sample_rate_hz);
     reset_for_rate = true;
 }
 
@@ -216,6 +239,12 @@ void peq_publish_core0(void)
 void peq_begin_block(void)
 {
     block_enabled = eq_enabled;
+    const float bass = bass_mix[peq_get_bass_steps()];
+    if (bass != bass_target) {
+        bass_target = bass;
+        bass_remaining = PEQ_TRANSITION_FRAMES;
+        bass_step = (bass_target - bass_now) / PEQ_TRANSITION_FRAMES;
+    }
     const float feed = (float)peq_get_crossfeed() * 0.01f;
     if (feed != feed_target) {
         feed_target = feed;
@@ -263,6 +292,18 @@ bool peq_set_preamp(int16_t tenths_db)
     preamp_tenths = tenths_db;
     atomic_store_explicit(&requested_gain, powf(10.0f, tenths_db / 200.0f),
                           memory_order_relaxed);
+    return true;
+}
+
+uint8_t peq_get_bass_steps(void)
+{
+    return (uint8_t)atomic_load_explicit(&requested_bass, memory_order_relaxed);
+}
+
+bool peq_set_bass_steps(uint8_t steps)
+{
+    if (steps > BASS_MAX_STEPS) return false;
+    atomic_store_explicit(&requested_bass, steps, memory_order_relaxed);
     return true;
 }
 
@@ -329,7 +370,7 @@ bool peq_set_band(uint8_t index, const peq_band_t *band)
     return true;
 }
 
-static int32_t float_to_pcm24(float value)
+int32_t peq_to_pcm24(float value)
 {
     float scaled = value * PEQ_PCM_SCALE;
     if (scaled > (float)PEQ_PCM_MAX) {
@@ -340,8 +381,27 @@ static int32_t float_to_pcm24(float value)
     return (int32_t)scaled;
 }
 
-static inline void output_frame(float l, float r, int32_t *left, int32_t *right)
+static inline float bass_sample(float x, unsigned ch)
 {
+    const float y = bass_coeff.b0 * x + bass_state.z1[ch];
+    bass_state.z1[ch] = bass_coeff.b1 * x - bass_coeff.a1 * y + bass_state.z2[ch];
+    bass_state.z2[ch] = bass_coeff.b2 * x - bass_coeff.a2 * y;
+    return x + bass_now * (y - x);
+}
+
+static inline void output_frame(float l, float r, float *left, float *right)
+{
+    if (bass_remaining) {
+        bass_now += bass_step;
+        if (--bass_remaining == 0u) {
+            bass_now = bass_target;
+            if (bass_now == 0.0f) bass_state = (peq_state_t){0};
+        }
+    }
+    if (bass_now != 0.0f) {
+        l = bass_sample(l, 0);
+        r = bass_sample(r, 1);
+    }
     if (width_remaining) {
         width_now += width_step;
         if (--width_remaining == 0u) width_now = width_target;
@@ -350,7 +410,7 @@ static inline void output_frame(float l, float r, int32_t *left, int32_t *right)
         feed_now += feed_step;
         if (--feed_remaining == 0u) {
             feed_now = feed_target;
-            if (feed_now == 0.0f) peq_reset_crossfeed_history();
+            if (feed_now == 0.0f) side_low = 0.0f;
         }
     }
     // The opposite-channel low-pass mix leaves the mid signal unchanged.
@@ -365,11 +425,11 @@ static inline void output_frame(float l, float r, int32_t *left, int32_t *right)
         l = mid + side;
         r = mid - side;
     }
-    *left = float_to_pcm24(l);
-    *right = float_to_pcm24(r);
+    *left = l;
+    *right = r;
 }
 
-void peq_process_frame(int32_t *left, int32_t *right)
+void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
 {
     if (left == NULL || right == NULL) {
         return;
@@ -406,8 +466,8 @@ void peq_process_frame(int32_t *left, int32_t *right)
 
     if (gain_remaining && --gain_remaining == 0u) gain_now = gain_target;
     else if (gain_remaining) gain_now += gain_step;
-    const float left_normalized = (float)*left * gain_now / PEQ_PCM_SCALE;
-    const float right_normalized = (float)*right * gain_now / PEQ_PCM_SCALE;
+    const float left_normalized = (float)in_l * gain_now / PEQ_PCM_SCALE;
+    const float right_normalized = (float)in_r * gain_now / PEQ_PCM_SCALE;
     if (eq_wet_mix == 0.0f) {
         output_frame(left_normalized, right_normalized, left, right);
         return;

@@ -10,6 +10,7 @@
 #include "audio_ring.h"
 #include "i2s_audio.h"
 #include "peq.h"
+#include "limiter.h"
 #include "system_monitor.h"
 #include "i2s_tone.pio.h"
 #include "i2s_tone_config.h"
@@ -129,9 +130,12 @@ static void pack_stream_frame(
     uint32_t fade_level,
     uint32_t *destination)
 {
-    int32_t left = i2s_audio_scale_sample(frame->left, fade_level);
-    int32_t right = i2s_audio_scale_sample(frame->right, fade_level);
-    peq_process_frame(&left, &right);
+    float l, r;
+    peq_process_float(frame->left, frame->right, &l, &r);
+    limiter_process(&l, &r);
+    // Fade the samples leaving lookahead, including the final rate-change block.
+    const int32_t left = i2s_audio_scale_sample(peq_to_pcm24(l), fade_level);
+    const int32_t right = i2s_audio_scale_sample(peq_to_pcm24(r), fade_level);
     i2s_pack_frame(left, right, destination);
 }
 static void fill_rate_change_fade_out(
@@ -201,6 +205,7 @@ static void dma_irq_handler(void)
         dma_irqn_acknowledge_channel(0, channel);
         ++dma_blocks;
         peq_begin_block();
+        limiter_begin_block();
 
         if (audio_ring_consume_flush_from_dma_irq()) {
             stream_state = I2S_TONE_STATE_PREFILL;
@@ -246,7 +251,8 @@ static void dma_irq_handler(void)
 
             if (stream_state == I2S_TONE_STATE_PREFILL &&
                 ring_fill >= AUDIO_RING_PREFILL_FRAMES) {
-                peq_reset_crossfeed_history();
+                peq_reset_spatial_history();
+                limiter_reset(audio_rate_hz);
                 stream_state = I2S_TONE_STATE_RUN;
             }
 

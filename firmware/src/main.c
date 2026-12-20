@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "hardware/clocks.h"
+#include "hardware/pwm.h"
 #include "hardware/sync.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
@@ -34,8 +35,13 @@ int main(void)
 {
     usb_device_hid_init();
 
-    gpio_init(INDICATOR_GPIO);
-    gpio_set_dir(INDICATOR_GPIO, GPIO_OUT);
+    // 30 kHz at 150 MHz. Hardware PWM adds no periodic software work.
+    const uint led_slice = pwm_gpio_to_slice_num(INDICATOR_GPIO);
+    pwm_config led_config = pwm_get_default_config();
+    pwm_config_set_wrap(&led_config, 4999u);
+    pwm_init(led_slice, &led_config, true);
+    pwm_set_gpio_level(INDICATOR_GPIO, 0);
+    gpio_set_function(INDICATOR_GPIO, GPIO_FUNC_PWM);
 
     const tusb_rhport_init_t device_init = {
         .role = TUSB_ROLE_DEVICE,
@@ -72,6 +78,7 @@ int main(void)
     uint64_t previous_usb_rx_bytes = 0;
     uint32_t last_logged_applied_rate_hz = 0;
     bool indicator_state = false;
+    uint8_t last_led_percent = 0;
     bool last_tone_active = false;
     uint64_t next_report_us = time_us_64() + 1000000;
     repeating_timer_t core0_poll_timer;
@@ -212,10 +219,14 @@ int main(void)
             }
 
             indicator_state = !indicator_state;
-            gpio_put(INDICATOR_GPIO, indicator_state);
             next_report_us += 1000000;
         }
 
+        const uint8_t led_percent = indicator_state ? oled_ui_led_percent() : 0;
+        if (led_percent != last_led_percent) {
+            pwm_set_gpio_level(INDICATOR_GPIO, (uint16_t)(led_percent * 50u));
+            last_led_percent = led_percent;
+        }
         if (core0_poll_timer_started) {
             // Keep an IRQ pending if it arrives between the queue check and WFI.
             // The 1 ms timer also wakes us for buttons and deferred control work.

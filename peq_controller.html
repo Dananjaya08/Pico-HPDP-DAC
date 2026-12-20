@@ -49,7 +49,20 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <output id="feedValue" for="feedDSP" style="min-width:35px">0%</output>
     </label>
     <button id="feedReset" disabled>Crossfeed off</button>
-    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass leaves stereo settings unchanged.</small>
+    <label class="toggle">Bass boost · 120 Hz
+      <input id="bassDSP" style="width:clamp(110px,14vw,210px)" type="range" min="0" max="12" value="0" disabled>
+      <output id="bassValue" for="bassDSP" style="min-width:58px">0.0 dB</output>
+    </label>
+    <button id="bassReset" disabled>Bass off</button>
+    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass leaves bass, width and crossfeed active.</small>
+  </section>
+  <section class="toolbar" aria-label="Stereo output limiter">
+    <label class="toggle"><input id="limitOn" type="checkbox" disabled> Stereo limiter</label>
+    <small>−1 dBFS ceiling · 1 ms lookahead · 100 ms release</small>
+    <span class="spacer"></span>
+    <label for="limitBar">Gain reduction</label>
+    <progress id="limitBar" value="0" max="24" style="width:clamp(120px,18vw,260px);accent-color:#ffae56"></progress>
+    <output id="limitValue" style="min-width:74px">—</output>
   </section>
   <section class="toolbar" aria-label="Device telemetry">
     <span>Core 0 work <b id="core0Load">--%</b></span>
@@ -68,6 +81,8 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <li>Drag a graph node to set frequency and gain. Scroll over it to adjust Q. Use the cards for exact values and filter types.</li>
       <li>Try 115% width with a stereo track. Reset width restores 100%. Lower the preamp if the clipping warning appears.</li>
       <li>With headphones and width at 100%, try 15% crossfeed on a track with instruments panned hard left or right. Compare with Crossfeed off.</li>
+      <li>For bass boost, start with a flat EQ, 100% width and -6 dB preamp. Try +3 dB and compare with Bass off. Watch the red curve and clipping warning.</li>
+      <li>The stereo limiter catches sample peaks after all effects. The meter shows the largest gain reduction since the last update. Lower the preamp if it stays high. Lower playback volume before bypassing.</li>
       <li>Changes are live. Disconnecting leaves them active until the DAC restarts.</li>
     </ol>
   </details>
@@ -118,11 +133,11 @@ function describeStereo(){
     feed<=10?"Subtle crossfeed":feed<=20?"Moderate crossfeed":"Strong crossfeed";
   summary.textContent=image+" · "+blend+(width===0&&feed>0?" (inaudible in mono)":"");
 }
-function stereoControl(slider,reset,output,opcode,neutral){
+function dspControl(slider,reset,output,opcode,neutral,format=value=>value+'%'){
   let busy=false;
   function show(value){
     slider.value=value;
-    output.textContent=value+"%";
+    output.textContent=format(value);slider.setAttribute("aria-valuetext",output.textContent);
     describeStereo();
     draw();
   }
@@ -148,9 +163,13 @@ function stereoControl(slider,reset,output,opcode,neutral){
     show(supported?value:neutral);
   };
 }
-const setWidth=stereoControl(widthDSP,widthReset,document.querySelector("#widthValue"),7,100);
+const setWidth=dspControl(widthDSP,widthReset,document.querySelector("#widthValue"),7,100);
 const feedDSP=document.querySelector("#feedDSP"),feedReset=document.querySelector("#feedReset");
-const setFeed=stereoControl(feedDSP,feedReset,document.querySelector("#feedValue"),8,0);
+const setFeed=dspControl(feedDSP,feedReset,document.querySelector("#feedValue"),8,0);
+const bassDSP=document.querySelector("#bassDSP");
+const setBass=dspControl(bassDSP,document.querySelector("#bassReset"),document.querySelector("#bassValue"),9,0,
+  steps=>(steps>0?"+":"")+(steps/2).toFixed(1)+" dB");
+const bassShelf={enabled:true,type:1,frequency_hz:120,gain_db:6,q:Math.SQRT1_2};
 function showPreamp(db){
   preamp.value=db;
   document.querySelector("#preValue").textContent=(db>0?"+":"")+db.toFixed(1)+" dB";
@@ -175,10 +194,53 @@ preamp.addEventListener("input",changePreamp);
 unity.onclick=()=>{preamp.value=0;changePreamp()};
 function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type}
 async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy;const a=await command(5);if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
+const limitValue=document.querySelector("#limitValue");
+let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
+function showReduction(db){
+  limitBar.value=db??0;
+  limitValue.textContent=db==null?"—":limitOn.checked?db.toFixed(1)+" dB":"Bypassed";
+}
+function configureLimiter(supported,on){
+  clearInterval(limitTimer);
+  ++limitRevision;
+  limitOn.disabled=!supported;
+  limitOn.checked=!!on;
+  showReduction(null);
+  if(supported)limitTimer=setInterval(readLimiter,200);
+}
+async function readLimiter(){
+  if(!device||limitBusy||limitWriting||document.hidden)return;
+  const rev=limitRevision;
+  limitBusy=true;
+  try{
+    const a=await command(11);
+    if(rev!==limitRevision)return;
+    if(limitOn.checked!==!!a[4]){limitOn.checked=!!a[4];draw()}
+    showReduction(getU16(a,5)/100);
+  }catch(e){
+    if(rev===limitRevision){showReduction(null);log("ERR ",e.message)}
+  }finally{limitBusy=false}
+}
+limitOn.onchange=async()=>{
+  if(!device||limitOn.disabled)return;
+  const rev=++limitRevision,on=limitOn.checked;
+  limitWriting=true;
+  limitOn.disabled=true;
+  try{
+    await command(10,a=>{a[3]=on?1:0});
+    if(rev===limitRevision){showReduction(0);draw()}
+  }catch(e){
+    if(rev===limitRevision){limitOn.checked=!on;status(e.message,"bad");draw()}
+  }finally{
+    limitWriting=false;
+    if(rev===limitRevision)limitOn.disabled=false;
+  }
+};
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
-async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
+async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",
@@ -218,11 +280,19 @@ async function pumpBands(){if(sending)return;sending=true;while(device&&dirtyBan
 enabledBox.addEventListener("change",async()=>{if(!device){log("INFO","EQ bypass preview changed locally; connect to apply");draw();return}try{await command(4,a=>a[3]=enabledBox.checked?1:0);draw()}catch(e){status(e.message,"bad")}});
 document.querySelector("#connect").addEventListener("click",connect);
 document.querySelector("#flat").addEventListener("click",()=>{enabledBox.checked=true;for(let i=0;i<10;i++)updateBand(i,{type:0,gain_db:0,enabled:true});if(device)command(4,a=>a[3]=1).catch(e=>status(e.message,"bad"))});
-function responseDb(f,b){if(!b.enabled)return 0;const sr=sampleRate,w=2*Math.PI*b.frequency_hz/sr,s=Math.sin(w),c=Math.cos(w),alpha=s/(2*b.q);let b0,b1,b2,a1,a2;if(b.type===0){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),pa=s/(2*b.q),a0=1+pa/A;b0=(1+pa*A)/a0;b1=(-2*c)/a0;b2=(1-pa*A)/a0;a1=(-2*c)/a0;a2=(1-pa/A)/a0}else if(isShelf(b.type)){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),beta=2*Math.sqrt(A)*alpha,a0=A+1+(b.type===1?1:-1)*(A-1)*c+beta;if(b.type===1){b0=A*((A+1)-(A-1)*c+beta)/a0;b1=2*A*((A-1)-(A+1)*c)/a0;b2=A*((A+1)-(A-1)*c-beta)/a0;a1=-2*((A-1)+(A+1)*c)/a0;a2=((A+1)+(A-1)*c-beta)/a0}else{b0=A*((A+1)+(A-1)*c+beta)/a0;b1=-2*A*((A-1)+(A+1)*c)/a0;b2=A*((A+1)+(A-1)*c-beta)/a0;a1=2*((A-1)-(A+1)*c)/a0;a2=((A+1)-(A-1)*c-beta)/a0}}else{const a0=1+alpha;if(b.type===3){b0=(1-c)/2/a0;b1=(1-c)/a0;b2=(1-c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===4){b0=(1+c)/2/a0;b1=-(1+c)/a0;b2=(1+c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===5){b0=alpha/a0;b1=0;b2=-alpha/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else{b0=(1-alpha)/a0;b1=-2*c/a0;b2=(1+alpha)/a0;a1=-2*c/a0;a2=(1-alpha)/a0}}const phase=2*Math.PI*f/sr,cr=Math.cos(phase),ci=-Math.sin(phase),z2r=cr*cr-ci*ci,z2i=2*cr*ci,nr=b0+b1*cr+b2*z2r,ni=b1*ci+b2*z2i,dr=1+a1*cr+a2*z2r,di=a1*ci+a2*z2i;return 20*Math.log10(Math.max(1e-9,Math.hypot(nr,ni)/Math.hypot(dr,di)))}
-function totalDb(f){let v=Number(preamp.value);if(!enabledBox.checked)return v;for(const b of bands)v+=responseDb(f,b);return v}
+function responseDb(f,b,mix=1){if(!b.enabled)return 0;const sr=sampleRate,w=2*Math.PI*b.frequency_hz/sr,s=Math.sin(w),c=Math.cos(w),alpha=s/(2*b.q);let b0,b1,b2,a1,a2;if(b.type===0){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),pa=s/(2*b.q),a0=1+pa/A;b0=(1+pa*A)/a0;b1=(-2*c)/a0;b2=(1-pa*A)/a0;a1=(-2*c)/a0;a2=(1-pa/A)/a0}else if(isShelf(b.type)){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),beta=2*Math.sqrt(A)*alpha,a0=A+1+(b.type===1?1:-1)*(A-1)*c+beta;if(b.type===1){b0=A*((A+1)-(A-1)*c+beta)/a0;b1=2*A*((A-1)-(A+1)*c)/a0;b2=A*((A+1)-(A-1)*c-beta)/a0;a1=-2*((A-1)+(A+1)*c)/a0;a2=((A+1)+(A-1)*c-beta)/a0}else{b0=A*((A+1)+(A-1)*c+beta)/a0;b1=-2*A*((A-1)+(A+1)*c)/a0;b2=A*((A+1)+(A-1)*c-beta)/a0;a1=2*((A-1)-(A+1)*c)/a0;a2=((A+1)-(A-1)*c-beta)/a0}}else{const a0=1+alpha;if(b.type===3){b0=(1-c)/2/a0;b1=(1-c)/a0;b2=(1-c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===4){b0=(1+c)/2/a0;b1=-(1+c)/a0;b2=(1+c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===5){b0=alpha/a0;b1=0;b2=-alpha/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else{b0=(1-alpha)/a0;b1=-2*c/a0;b2=(1+alpha)/a0;a1=-2*c/a0;a2=(1-alpha)/a0}}const phase=2*Math.PI*f/sr,cr=Math.cos(phase),ci=-Math.sin(phase),z2r=cr*cr-ci*ci,z2i=2*cr*ci,nr=b0+b1*cr+b2*z2r,ni=b1*ci+b2*z2i,dr=1+a1*cr+a2*z2r,di=a1*ci+a2*z2i;return 20*Math.log10(Math.max(1e-9,Math.hypot(nr*mix+dr*(1-mix),ni*mix+di*(1-mix))/Math.hypot(dr,di)))}
+function totalDb(f){
+  let v=Number(preamp.value);
+  if(enabledBox.checked)for(const b of bands)v+=responseDb(f,b);
+  const steps=Number(bassDSP.value);
+  if(steps)v+=responseDb(f,bassShelf,(10**(steps/40)-1)/(10**0.3-1));
+  return v;
+}
 function draw(){const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,rect.width),h=Math.max(1,rect.height);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const p={l:58,r:w-18,t:15,b:h-29},lo=Math.log10(20),span=Math.log10(20000)-lo;const x=f=>p.l+(Math.log10(Math.max(20,Math.min(20000,f)))-lo)/span*(p.r-p.l),y=db=>p.t+(24-Math.max(-24,Math.min(24,db)))/48*(p.b-p.t);ctx.font="11px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";for(let db=-24;db<=24;db+=6){const yy=y(db);ctx.strokeStyle=db===0?"#777":"#383838";ctx.setLineDash(db===0?[5,4]:[]);ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(p.r,yy);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(`${db>0?"+":""}${db} dB`,p.l-7,yy)}ctx.setLineDash([]);const ticks=[20,50,100,200,500,1000,2000,5000,10000,20000];ctx.textAlign="center";ctx.textBaseline="top";for(const f of ticks){const xx=x(f);ctx.strokeStyle="#303030";ctx.beginPath();ctx.moveTo(xx,p.t);ctx.lineTo(xx,p.b);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(f>=1000?`${f/1000}k`:String(f),xx,p.b+7)}
   for(let i=0;i<10;i++){ctx.beginPath();for(let j=0;j<=220;j++){const f=20*1000**(j/220),yy=y(responseDb(f,bands[i]));if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}ctx.strokeStyle=bands[i].enabled?COLORS[i]+"99":"#55555555";ctx.lineWidth=i===selected?1.7:1;ctx.stroke()}
-  let peak=-Infinity;ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),db=totalDb(f),yy=y(db);peak=Math.max(peak,db);if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}peak+=20*Math.log10(Math.max(1,Number(widthDSP.value)/100));document.querySelector("#headroom").textContent=peak>0.05?"Possible clipping (+"+peak.toFixed(1)+" dB)":"";ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
+  let peak=-Infinity;ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),db=totalDb(f),yy=y(db);peak=Math.max(peak,db);if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}peak+=20*Math.log10(Math.max(1,Number(widthDSP.value)/100));document.querySelector("#headroom").textContent=limitOn.checked
+    ?(peak>-1?"Peak reduction possible":"")
+    :(peak>0.05?"Possible clipping (+"+peak.toFixed(1)+" dB)":"");ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
   bands.forEach((b,i)=>{const xx=x(b.frequency_hz),yy=y(totalDb(b.frequency_hz));ctx.beginPath();ctx.arc(xx,yy,i===selected?9:7,0,Math.PI*2);ctx.fillStyle=b.enabled?COLORS[i]:"#555";ctx.fill();ctx.lineWidth=i===selected?3:1.5;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#fff";ctx.font="bold 10px Segoe UI";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),xx,yy)})}
 function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function freqAt(px){const r=canvas.getBoundingClientRect(),left=58,right=r.width-18,t=Math.max(0,Math.min(1,(px-left)/(right-left)));return 20*1000**t}

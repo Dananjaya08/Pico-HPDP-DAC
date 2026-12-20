@@ -219,6 +219,19 @@ bool oled_init(void)
     return true;
 }
 
+bool oled_set_contrast(uint8_t contrast)
+{
+    if (!oled_present) return false;
+    const uint8_t buf[] = {0x00, 0x81, contrast};
+    return i2c_write_timeout_us(OLED_I2C_PORT, OLED_I2C_ADDR, buf, sizeof(buf),
+                                false, OLED_CMD_TIMEOUT_US) == (int)sizeof(buf);
+}
+
+bool oled_set_power(bool on)
+{
+    return oled_present && oled_write_cmd(on ? 0xAFu : 0xAEu);
+}
+
 bool oled_is_present(void)
 {
     return oled_present;
