@@ -18,6 +18,8 @@ bool audio_ring_push_from_usb_isr(audio_frame_t frame);
 bool audio_ring_pop_from_dma_irq(audio_frame_t *frame);
 
 uint32_t audio_ring_fill_snapshot(void);
+void audio_ring_set_stream_active(bool active);
+bool audio_ring_stream_active(void);
 
 /* Requesters may set this flag; only DMA IRQ may consume and clear it. */
 void audio_ring_request_flush(void);

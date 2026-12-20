@@ -1,30 +1,37 @@
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 
 #include "hardware/clocks.h"
+#include "hardware/sync.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
+#include "pico/time.h"
 #include "tusb.h"
 #include "usb_device.h"
 #include "buttons.h"
-#include "i2s_audio.h"
 #include "i2s_tone.h"
 #include "i2s_tone_config.h"
 #include "oled.h"
 #include "oled_ui.h"
 #include "peq.h"
+#include "system_monitor.h"
 
 #ifndef FW_GIT_SHA
 #define FW_GIT_SHA "unknown"
 #endif
 
 #define INDICATOR_GPIO 25u
+#define CORE0_POLL_INTERVAL_MS 1
+
+static bool core0_poll_timer_callback(repeating_timer_t *timer)
+{
+    (void)timer;
+    return true;
+}
 
 int main(void)
 {
-    stdio_init_all();
     usb_device_hid_init();
 
     gpio_init(INDICATOR_GPIO);
@@ -36,19 +43,20 @@ int main(void)
     };
 
     if (!tusb_init(0, &device_init)) {
-        printf("USB initialization failed\r\n");
+        usb_device_logf("USB initialization failed\r\n");
         while (true) {
             tight_loop_contents();
         }
     }
 
     peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
-    multicore_launch_core1(usb_device_core1_task);
+    system_monitor_init();
     const bool i2s_started = i2s_tone_init();
+    multicore_launch_core1(audio_dsp_core1_task);
     if (i2s_started) {
-        printf("Pico DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
+        usb_device_logf("Pico DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
     } else {
-        printf(
+        usb_device_logf(
             "I2S initialization failed: clk_sys=%" PRIu32
             " Hz expected=%u Hz\r\n",
             clock_get_hz(clk_sys),
@@ -66,16 +74,31 @@ int main(void)
     bool indicator_state = false;
     bool last_tone_active = false;
     uint64_t next_report_us = time_us_64() + 1000000;
+    repeating_timer_t core0_poll_timer;
+    const bool core0_poll_timer_started = add_repeating_timer_ms(
+        -CORE0_POLL_INTERVAL_MS, core0_poll_timer_callback, NULL,
+        &core0_poll_timer);
+
+    uint32_t loops = 0, waits = 0, idle_us = 0;
+    uint32_t usb_us = 0, ui_us = 0;
+    uint32_t previous_start = time_us_32();
+    uint32_t waited_us = 0;
 
     while (true) {
+        const uint32_t work_started_us = time_us_32();
+        // Include interrupt handlers and loop overhead, excluding only the WFI interval.
+        system_monitor_record_core0_work(work_started_us - previous_start - waited_us);
+        previous_start = work_started_us;
+        waited_us = 0;
+        ++loops;
         tud_task();
         usb_device_cdc_task();
         usb_device_hid_task();
+        usb_us += time_us_32() - work_started_us;
         if (i2s_started) {
-            i2s_tone_poll();
             const uint32_t applied_rate_hz = i2s_tone_sample_rate_hz();
             if (applied_rate_hz != last_logged_applied_rate_hz) {
-                printf(
+                usb_device_logf(
                     "I2S rate applied=%" PRIu32 " Hz\r\n",
                     applied_rate_hz);
                 last_logged_applied_rate_hz = applied_rate_hz;
@@ -85,12 +108,19 @@ int main(void)
         const uint64_t now_us = time_us_64();
         buttons_poll(now_us);
         oled_ui_update(now_us, buttons_take_pressed_mask());
+        peq_publish_core0();
         oled_flush_step();
+        ui_us += time_us_32() - (uint32_t)now_us;
+        system_monitor_update();
 
         if (now_us >= next_report_us) {
             ++iteration;
+            usb_device_logf("core0 timer=%u loops=%" PRIu32 " waits=%" PRIu32
+                            " idle_us=%" PRIu32 " usb_us=%" PRIu32 " ui_us=%" PRIu32 "\r\n",
+                            (unsigned)core0_poll_timer_started, loops, waits, idle_us, usb_us, ui_us);
+            loops = waits = idle_us = usb_us = ui_us = 0;
 
-            printf("iteration=%" PRIu32
+            usb_device_logf("iteration=%" PRIu32
                    " fw=%s"
                    " clk_sys=%" PRIu32 " Hz"
                    " clk_usb=%" PRIu32 " Hz"
@@ -106,7 +136,7 @@ int main(void)
                    oled_get_flush_max_us());
 
             const usb_cdc_stats_t cdc_stats = usb_device_cdc_stats();
-            printf("cdc_rx_lines=%" PRIu32
+            usb_device_logf("cdc_rx_lines=%" PRIu32
                    " cdc_tx_bytes=%" PRIu32
                    " cdc_tx_pending=%u"
                    " cdc_tx_queue_drops=%" PRIu32 "\r\n",
@@ -119,7 +149,7 @@ int main(void)
             const uint64_t usb_rx_bytes_per_second =
                 usb_stats.rx_bytes_total - previous_usb_rx_bytes;
             previous_usb_rx_bytes = usb_stats.rx_bytes_total;
-            printf(
+            usb_device_logf(
                 "usb_rx_bytes/s=%llu"
                 " usb_frames_total=%llu"
                 " usb_unexpected_pkt_sizes=%" PRIu32
@@ -153,7 +183,7 @@ int main(void)
                     stats.dma_blocks - previous_dma_blocks;
                 previous_dma_blocks = stats.dma_blocks;
                 last_tone_active = stats.tone_active;
-                printf(
+                usb_device_logf(
                     "i2s_rate=%" PRIu32 " Hz"
                     " rate_hz=%" PRIu32
                     " i2s_div_q8=%" PRIu32
@@ -164,7 +194,7 @@ int main(void)
                     " ring_fill_min=%" PRIu32
                     " ring_fill_max=%" PRIu32
                     " underruns=%" PRIu32
-                    " atten_db=%d state=%s\r\n",
+                    " preamp_tenths_db=%d state=%s\r\n",
                     stats.rate_hz,
                     stats.rate_hz,
                     stats.i2s_div_q8,
@@ -177,7 +207,7 @@ int main(void)
                     stats.ring_fill_min,
                     stats.ring_fill_max,
                     stats.underruns,
-                    OUTPUT_ATTEN_DB,
+                    (int)peq_get_preamp(),
                     stats.state == I2S_TONE_STATE_RUN ? "RUN" : "PREFILL");
             }
 
@@ -186,6 +216,23 @@ int main(void)
             next_report_us += 1000000;
         }
 
-        tight_loop_contents();
+        if (core0_poll_timer_started) {
+            // Keep an IRQ pending if it arrives between the queue check and WFI.
+            // The 1 ms timer also wakes us for buttons and deferred control work.
+            const uint32_t mask = save_and_disable_interrupts();
+            if (!tud_task_event_ready()) {
+                const uint32_t before = time_us_32();
+                __dsb();
+                __wfi();
+                waited_us = time_us_32() - before;
+            }
+            restore_interrupts(mask);
+            if (waited_us) {
+                ++waits;
+                idle_us += waited_us;
+            }
+        } else {
+            tight_loop_contents();
+        }
     }
 }

@@ -20,7 +20,7 @@ The sections through “Source locations cited by Agy” preserve the original a
 - Active async-feedback branch includes asynchronous ISO OUT and explicit feedback ISO IN. That branch's feedback correction has a documented local bug fix but has not been tested on hardware.
 - Incoming packets are decoded to signed 32-bit stereo frames and placed in a 4096-frame SPSC ring buffer.
 - DMA consumes 48-frame blocks and feeds PIO0 I2S to the PCM5102A. The current engine is locked to a 150 MHz system clock and has custom dividers/dithering for 44.1/48 kHz.
-- Fixed -20 dB attenuation and fade handling are implemented. No PEQ or other desired DSP is present.
+- The original prototype had a fixed -20 dB cut. The current PEQ branch replaces it with a variable preamp and retains the fades.
 - CDC currently echoes received data; no command protocol or USB volume/mute feature is implemented.
 - Temporary VID/PID: 0xCAFE:0xDACC.
 

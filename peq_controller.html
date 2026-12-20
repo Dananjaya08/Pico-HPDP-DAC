@@ -13,9 +13,14 @@ button{border:1px solid #565656;border-radius:5px;background:#242424;color:var(-
 .toggle{display:flex;align-items:center;gap:8px;padding:7px 11px;background:var(--panel);border:1px solid var(--line);border-radius:5px}.toggle input{accent-color:var(--red);width:17px;height:17px}
 .graph-panel{background:var(--panel);border:1px solid #252525;border-radius:7px;padding:8px 10px 2px}.graph-title{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;padding:2px 6px 4px}.graph-title b{color:var(--text)}canvas{display:block;width:100%;height:390px;touch-action:none;cursor:crosshair}
 .bands{display:grid;grid-template-columns:repeat(5,minmax(150px,1fr));gap:8px;margin-top:10px}.band{position:relative;min-width:0;background:var(--panel);border:1px solid #303030;border-radius:6px;padding:10px}.band.selected{border-color:var(--red);box-shadow:0 0 0 1px #d10a3260}.bandhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.bandhead b{letter-spacing:.5px}.bandhead input{accent-color:var(--red);width:17px;height:17px}.gainrow{display:flex;align-items:center;gap:8px}.gain{accent-color:var(--red);width:100%;margin:8px 0}.gainvalue{font-variant-numeric:tabular-nums;width:56px;text-align:right;color:#fff}.fields{display:grid;grid-template-columns:1fr 1fr;gap:7px}.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}.field input{width:100%;background:#101010;border:1px solid #444;border-radius:4px;padding:6px 7px;color:var(--text);font:inherit;font-variant-numeric:tabular-nums}.field input:focus{outline:1px solid var(--red);border-color:var(--red)}
-details{margin-top:12px;background:#151515;border:1px solid #303030;border-radius:6px;padding:8px 10px}summary{cursor:pointer;color:#bbb}#log{height:125px;overflow:auto;white-space:pre-wrap;font:12px/1.45 Consolas,monospace;color:var(--green);margin:8px 0 0}footer{color:var(--muted);font-size:12px;padding:12px 2px}
+.field select{width:100%;background:#101010;border:1px solid #444;border-radius:4px;padding:6px 7px;color:var(--text);font:inherit}.field select:focus{outline:1px solid var(--red);border-color:var(--red)}details{margin-top:12px;background:#151515;border:1px solid #303030;border-radius:6px;padding:8px 10px}summary{cursor:pointer;color:#bbb}#log{height:125px;overflow:auto;white-space:pre-wrap;font:12px/1.45 Consolas,monospace;color:var(--green);margin:8px 0 0}footer{color:var(--muted);font-size:12px;padding:12px 2px}
 @media(max-width:1050px){.bands{grid-template-columns:repeat(3,minmax(145px,1fr))}canvas{height:330px}}
 @media(max-width:650px){main{padding:10px}.bands{grid-template-columns:repeat(2,minmax(130px,1fr))}canvas{height:280px}header{padding:0 12px}}
+.filter-help{color:#bbb;font-size:12px;margin:6px 0;min-height:3em}
+dialog{background:var(--panel);color:var(--text);width:min(420px,92vw);border:1px solid #555;border-radius:10px;padding:20px}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0;font-size:18px}
+dialog form{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
@@ -23,26 +28,47 @@ details{margin-top:12px;background:#151515;border:1px solid #303030;border-radiu
 <main>
   <div class="toolbar">
     <button id="connect" class="primary">Connect HID</button>
-    <label class="toggle"><input id="eqEnabled" type="checkbox" checked disabled> EQ enabled</label>
-    <button id="flat">Flat</button>
+    <label class="toggle"><input id="eqEnabled" type="checkbox" checked> EQ enabled</label>
+    <button id="flat">Flat EQ</button>
+    <label class="toggle">Preamp
+      <input id="preamp" style="width:clamp(100px,15vw,220px)" type="range" min="-24" max="12" step="0.1" value="0" disabled>
+      <output id="preValue" for="preamp" style="min-width:62px">0.0 dB</output>
+    </label>
+    <button id="unity" disabled>0 dB</button>
+    <span id="headroom" style="color:#ffb06a"></span>
     <span class="spacer"></span><span id="status" class="status">Not connected</span>
   </div>
+  <section class="toolbar" aria-label="Device telemetry">
+    <span>Core 0 work <b id="core0Load">--%</b></span>
+    <span>Core 1 work <b id="core1Load">--%</b></span>
+    <span>RP2350 temp <b id="chipTemp">--.- °C</b></span>
+    <span class="spacer"></span><small>Telemetry refreshes every 2.5 seconds</small>
+  </section>
   <section class="graph-panel">
     <div class="graph-title"><b>Frequency response</b><span>Drag a numbered node: left/right changes frequency, up/down changes gain. Wheel over a node changes Q.</span></div>
     <canvas id="graph" aria-label="Interactive equalizer frequency response graph"></canvas>
   </section>
   <section id="bands" class="bands" aria-label="Ten parametric equalizer bands"></section>
   <details><summary>USB HID packet log</summary><div id="log"></div></details>
-  <footer>Ten peaking filters · live HID updates · settings are volatile until firmware preset storage is added.</footer>
+  <footer>Ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, or all-pass filters · live HID updates · settings are volatile until preset storage is added.</footer>
 </main>
+<dialog id="cutoff" aria-labelledby="cutTitle">
+  <h2 id="cutTitle"></h2>
+  <p id="cutHelp"></p>
+  <form method="dialog">
+    <button class="primary" value="suggest" autofocus></button>
+    <button value="keep"></button>
+    <button value="cancel">Cancel</button>
+  </form>
+</dialog>
 <script>
 "use strict";
 const DEFAULT_FREQ=[31.25,62.5,125,250,500,1000,2000,4000,8000,16000];
 const COLORS=["#f44764","#ff8b53","#e8c84a","#8bd14b","#43c79c","#43b8dc","#5792ee","#9b79e8","#dc72d4","#f08aa4"];
-const bands=DEFAULT_FREQ.map(f=>({frequency_hz:f,gain_db:0,q:1,enabled:true}));
+const bands=DEFAULT_FREQ.map(f=>({type:0,frequency_hz:f,gain_db:0,q:1,enabled:true}));
 const canvas=document.querySelector("#graph"),ctx=canvas.getContext("2d"),statusEl=document.querySelector("#status"),logEl=document.querySelector("#log");
 const enabledBox=document.querySelector("#eqEnabled"), cards=[];
-let device=null, sampleRate=48000, seq=0, drag=null, sending=false;
+let device=null, sampleRate=48000, seq=0, drag=null, sending=false, telemetryTimer=null, telemetryBusy=false;
 const pending=new Map(),dirtyBands=new Set();
 function log(kind,message){const t=new Date().toLocaleTimeString();logEl.textContent+=`${t} ${kind.padStart(4)} ${message}\n`;const lines=logEl.textContent.split("\n");if(lines.length>260)logEl.textContent=lines.slice(-220).join("\n");logEl.scrollTop=logEl.scrollHeight}
 function status(text,kind=""){statusEl.textContent=text;statusEl.className=`status ${kind}`}
@@ -51,32 +77,88 @@ function setU32(a,o,n){n>>>=0;a[o]=n&255;a[o+1]=(n>>>8)&255;a[o+2]=(n>>>16)&255;
 function getU16(a,o){return a[o]|(a[o+1]<<8)}
 function getU32(a,o){return (a[o]|(a[o+1]<<8)|(a[o+2]<<16)|(a[o+3]<<24))>>>0}
 function getI16(a,o){const n=getU16(a,o);return n&0x8000?n-0x10000:n}
-function onInput(event){const a=new Uint8Array(event.data.buffer,event.data.byteOffset,event.data.byteLength);log("RX",`id=${event.reportId} len=${a.length} bytes=${[...a.slice(0,14)].map(x=>x.toString(16).padStart(2,"0")).join(" ")}`);if(a.length!==64||a[0]!==1)return;const p=pending.get(a[2]);if(!p)return;pending.delete(a[2]);clearTimeout(p.timer);if(a[1]!==((p.op|0x80)&255)){p.reject(Error(`Reply opcode 0x${a[1].toString(16)} did not match request`));return}if(a[3]!==0){p.reject(Error(`Device rejected opcode ${p.op} (status ${a[3]})`));return}p.resolve(a)}
-async function command(op,fill=()=>{}){if(!device)throw Error("Connect to the DAC first");const id=seq++&255,a=new Uint8Array(64);a[0]=1;a[1]=op;a[2]=id;fill(a);const promise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error(`HID reply timeout for opcode ${op}, sequence ${id}`))},1400);pending.set(id,{op,resolve,reject,timer})});log("TX",`id=0 len=64 op=0x${op.toString(16).padStart(2,"0")} seq=${id} bytes=${[...a.slice(0,14)].map(x=>x.toString(16).padStart(2,"0")).join(" ")}`);try{await device.sendReport(0,a)}catch(e){const p=pending.get(id);if(p){clearTimeout(p.timer);pending.delete(id);p.reject(e)}}return promise}
-function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0}
-async function loadState(){const info=await command(1);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands")}
-async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);device.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;device=null;d.removeEventListener("inputreport",onInput);d.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
-function disconnectEvent(e){if(e.device===device){device=null;document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
-function makeCards(){const root=document.querySelector("#bands");root.innerHTML="";for(let i=0;i<10;i++){const card=document.createElement("article");card.className="band";card.innerHTML=`<div class="bandhead"><b>BAND ${String(i+1).padStart(2,"0")}</b><input class="on" type="checkbox" aria-label="Enable band ${i+1}" checked></div><div class="gainrow"><input class="gain" type="range" min="-12" max="12" step="0.1" value="0" aria-label="Band ${i+1} gain"><span class="gainvalue">+0.0 dB</span></div><div class="fields"><div class="field"><label>Frequency (Hz)</label><input class="freq" type="number" min="20" max="21000" step="1"></div><div class="field"><label>Q</label><input class="q" type="number" min="0.3" max="10" step="0.01"></div></div>`;root.append(card);const c={el:card,on:card.querySelector(".on"),gain:card.querySelector(".gain"),gainText:card.querySelector(".gainvalue"),freq:card.querySelector(".freq"),q:card.querySelector(".q")};cards.push(c);c.on.addEventListener("change",()=>updateBand(i,{enabled:c.on.checked}));c.gain.addEventListener("input",()=>updateBand(i,{gain_db:Number(c.gain.value)}));c.freq.addEventListener("change",()=>updateBand(i,{frequency_hz:Number(c.freq.value)}));c.q.addEventListener("change",()=>updateBand(i,{q:Number(c.q.value)}));c.el.addEventListener("pointerdown",()=>selectBand(i))}}
-function syncCards(){cards.forEach((c,i)=>{const b=bands[i];c.on.checked=b.enabled;c.gain.value=b.gain_db;c.gainText.textContent=`${b.gain_db>=0?"+":""}${b.gain_db.toFixed(1)} dB`;c.freq.value=String(Math.round(b.frequency_hz));c.freq.max=String(Math.floor(sampleRate*0.489));c.q.value=b.q.toFixed(2)})}
+function onInput(event){const a=new Uint8Array(event.data.buffer,event.data.byteOffset,event.data.byteLength);log("RX",`id=${event.reportId} len=${a.length} bytes=${[...a.slice(0,15)].map(x=>x.toString(16).padStart(2,"0")).join(" ")}`);if(a.length!==64||a[0]!==1)return;const p=pending.get(a[2]);if(!p)return;pending.delete(a[2]);clearTimeout(p.timer);if(a[1]!==((p.op|0x80)&255)){p.reject(Error(`Reply opcode 0x${a[1].toString(16)} did not match request`));return}if(a[3]!==0){p.reject(Error(`Device rejected opcode ${p.op} (status ${a[3]})`));return}p.resolve(a)}
+async function command(op,fill=()=>{}){if(!device)throw Error("Connect to the DAC first");const id=seq++&255,a=new Uint8Array(64);a[0]=1;a[1]=op;a[2]=id;fill(a);const promise=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{pending.delete(id);reject(Error(`HID reply timeout for opcode ${op}, sequence ${id}`))},1400);pending.set(id,{op,resolve,reject,timer})});log("TX",`id=0 len=64 op=0x${op.toString(16).padStart(2,"0")} seq=${id} bytes=${[...a.slice(0,15)].map(x=>x.toString(16).padStart(2,"0")).join(" ")}`);try{await device.sendReport(0,a)}catch(e){const p=pending.get(id);if(p){clearTimeout(p.timer);pending.delete(id);p.reject(e)}}return promise}
+const preamp=document.querySelector("#preamp"),unity=document.querySelector("#unity");
+let preBusy=false,preRevision=0;
+function showPreamp(db){
+  preamp.value=db;
+  document.querySelector("#preValue").textContent=(db>0?"+":"")+db.toFixed(1)+" dB";
+  draw();
+}
+async function changePreamp(){
+  showPreamp(Number(preamp.value));
+  ++preRevision;
+  if(preBusy||!device)return;
+  preBusy=true;
+  try{
+    let sent;
+    do{
+      sent=preRevision;
+      const tenths=Math.round(Number(preamp.value)*10);
+      await command(6,a=>setU16(a,3,tenths));
+    }while(device&&sent!==preRevision);
+  }catch(e){if(device)status(e.message,"bad")}
+  finally{preBusy=false}
+}
+preamp.addEventListener("input",changePreamp);
+unity.onclick=()=>{preamp.value=0;changePreamp()};
+function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type}
+async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy;const a=await command(5);if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
+async function loadState(){const info=await command(1);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
+async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
+async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
+const filterHelp=[
+  "Boosts or cuts frequencies around the center.",
+  "Raises or lowers bass below the selected frequency.",
+  "Raises or lowers treble above the selected frequency.",
+  "Reduces sound above the cutoff across the whole track.",
+  "Reduces sound below the cutoff across the whole track.",
+  "Keeps a range around the center and cuts both sides.",
+  "Shifts phase while keeping the magnitude response flat."
+];
+const cutoff=document.querySelector("#cutoff");
+function chooseFilter(i){
+  const card=cards[i],type=Number(card.type.value);
+  if(type!==3&&type!==4){updateBand(i,{type});return}
+  const band=bands[i],suggested=type===3?16000:20;
+  const label=card.type.selectedOptions[0].text;
+  card.type.value=String(band.type);
+  cutoff.querySelector("h2").textContent=label+" · Band "+(i+1);
+  cutoff.querySelector("p").textContent=filterHelp[type]+" "+
+    (type===3?"A very low cutoff can make music sound silent.":"A very high cutoff can make music sound silent.");
+  cutoff.querySelector('[value="suggest"]').textContent="Use "+(type===3?"16 kHz":"20 Hz")+" · Q 0.707";
+  cutoff.querySelector('[value="keep"]').textContent="Keep "+Math.round(band.frequency_hz)+" Hz · Q "+band.q;
+  cutoff.returnValue="cancel";
+  cutoff.onclose=()=>{
+    if(cutoff.returnValue==="suggest")updateBand(i,{type,frequency_hz:suggested,q:0.707});
+    if(cutoff.returnValue==="keep")updateBand(i,{type});
+  };
+  cutoff.showModal();
+}
+function makeCards(){const root=document.querySelector("#bands");root.innerHTML="";for(let i=0;i<10;i++){const card=document.createElement("article");card.className="band";card.innerHTML=`<div class="bandhead"><b>BAND ${String(i+1).padStart(2,"0")}</b><input class="on" type="checkbox" aria-label="Enable band ${i+1}" checked></div><div class="field"><label>Filter type</label><select class="type" aria-label="Band ${i+1} filter" aria-describedby="help-${i}"><option value="0">Peaking</option><option value="1">Low shelf</option><option value="2">High shelf</option><option value="3">Low pass</option><option value="4">High pass</option><option value="5">Band pass</option><option value="6">All pass</option></select></div><p class="filter-help" id="help-${i}"></p><div class="gainrow"><input class="gain" type="range" min="-12" max="12" step="0.1" value="0" aria-label="Band ${i+1} gain"><span class="gainvalue">+0.0 dB</span></div><div class="fields"><div class="field"><label>Frequency (Hz)</label><input class="freq" type="number" min="20" max="21000" step="1"></div><div class="field"><label class="qlabel">Q</label><input class="q" type="number" min="0.3" max="10" step="0.001"></div></div>`;root.append(card);const c={el:card,on:card.querySelector(".on"),type:card.querySelector(".type"),gain:card.querySelector(".gain"),gainText:card.querySelector(".gainvalue"),freq:card.querySelector(".freq"),q:card.querySelector(".q"),qLabel:card.querySelector(".qlabel")};cards.push(c);c.on.addEventListener("change",()=>updateBand(i,{enabled:c.on.checked}));c.type.addEventListener("change",()=>chooseFilter(i));c.gain.addEventListener("input",()=>updateBand(i,{gain_db:Number(c.gain.value)}));c.freq.addEventListener("change",()=>updateBand(i,{frequency_hz:Number(c.freq.value)}));c.q.addEventListener("change",()=>updateBand(i,{q:Number(c.q.value)}));c.el.addEventListener("pointerdown",()=>selectBand(i))}}
+function isShelf(type){return type===1||type===2}
+function usesGain(type){return type===0||isShelf(type)}
+function syncCards(){cards.forEach((c,i)=>{const b=bands[i];c.on.checked=b.enabled;c.type.value=String(b.type);c.el.querySelector(".filter-help").textContent=filterHelp[b.type];c.qLabel.textContent="Q";c.q.min="0.3";c.q.max="10";c.gain.disabled=!usesGain(b.type);c.gainText.style.opacity=usesGain(b.type)?"1":".45";c.gain.value=b.gain_db;c.gainText.textContent=`${b.gain_db>=0?"+":""}${b.gain_db.toFixed(1)} dB`;c.freq.value=String(Math.round(b.frequency_hz));c.freq.max=String(Math.floor(21564));c.q.value=b.q.toFixed(3)})}
 let selected=0;function selectBand(i){selected=i;cards.forEach((c,n)=>c.el.classList.toggle("selected",n===i));draw()}
-function updateBand(i,patch){const b=bands[i];Object.assign(b,patch);b.frequency_hz=Math.max(20,Math.min(sampleRate*0.489,b.frequency_hz));b.gain_db=Math.max(-12,Math.min(12,b.gain_db));b.q=Math.max(.3,Math.min(10,b.q));selectBand(i);syncCards();dirtyBands.add(i);pumpBands()}
+function updateBand(i,patch){const b=bands[i];Object.assign(b,patch);b.frequency_hz=Math.round(b.frequency_hz);b.gain_db=Math.round(b.gain_db*100)/100;b.q=Math.round(b.q*1000)/1000;b.frequency_hz=Math.max(20,Math.min(21564,b.frequency_hz));b.gain_db=Math.max(-12,Math.min(12,b.gain_db));b.q=Math.max(.3,Math.min(10,b.q));selectBand(i);syncCards();dirtyBands.add(i);pumpBands()}
 async function pumpBands(){if(sending)return;sending=true;while(device&&dirtyBands.size){const i=dirtyBands.values().next().value;dirtyBands.delete(i);const snapshot={...bands[i]};try{await command(3,a=>encodeBand(a,i,snapshot))}catch(e){status(e.message,"bad");log("ERR ",e.message)}}sending=false}
 enabledBox.addEventListener("change",async()=>{if(!device){log("INFO","EQ bypass preview changed locally; connect to apply");draw();return}try{await command(4,a=>a[3]=enabledBox.checked?1:0);draw()}catch(e){status(e.message,"bad")}});
 document.querySelector("#connect").addEventListener("click",connect);
-document.querySelector("#flat").addEventListener("click",()=>{enabledBox.checked=true;for(let i=0;i<10;i++)updateBand(i,{gain_db:0,enabled:true});if(device)command(4,a=>a[3]=1).catch(e=>status(e.message,"bad"))});
-function responseDb(f,b){if(!b.enabled||Math.abs(b.gain_db)<1e-6)return 0;const sr=sampleRate,w=2*Math.PI*b.frequency_hz/sr,s=Math.sin(w),c=Math.cos(w),alpha=s/(2*b.q),A=10**(b.gain_db/40),a0=1+alpha/A;const b0=(1+alpha*A)/a0,b1=(-2*c)/a0,b2=(1-alpha*A)/a0,a1=(-2*c)/a0,a2=(1-alpha/A)/a0,phase=2*Math.PI*f/sr,cr=Math.cos(phase),ci=-Math.sin(phase),z2r=cr*cr-ci*ci,z2i=2*cr*ci;const nr=b0+b1*cr+b2*z2r,ni=b1*ci+b2*z2i,dr=1+a1*cr+a2*z2r,di=a1*ci+a2*z2i;return 20*Math.log10(Math.max(1e-9,Math.hypot(nr,ni)/Math.hypot(dr,di)))}
-function totalDb(f){if(!enabledBox.checked)return 0;let v=0;for(const b of bands)v+=responseDb(f,b);return v}
+document.querySelector("#flat").addEventListener("click",()=>{enabledBox.checked=true;for(let i=0;i<10;i++)updateBand(i,{type:0,gain_db:0,enabled:true});if(device)command(4,a=>a[3]=1).catch(e=>status(e.message,"bad"))});
+function responseDb(f,b){if(!b.enabled)return 0;const sr=sampleRate,w=2*Math.PI*b.frequency_hz/sr,s=Math.sin(w),c=Math.cos(w),alpha=s/(2*b.q);let b0,b1,b2,a1,a2;if(b.type===0){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),pa=s/(2*b.q),a0=1+pa/A;b0=(1+pa*A)/a0;b1=(-2*c)/a0;b2=(1-pa*A)/a0;a1=(-2*c)/a0;a2=(1-pa/A)/a0}else if(isShelf(b.type)){if(Math.abs(b.gain_db)<1e-6)return 0;const A=10**(b.gain_db/40),beta=2*Math.sqrt(A)*alpha,a0=A+1+(b.type===1?1:-1)*(A-1)*c+beta;if(b.type===1){b0=A*((A+1)-(A-1)*c+beta)/a0;b1=2*A*((A-1)-(A+1)*c)/a0;b2=A*((A+1)-(A-1)*c-beta)/a0;a1=-2*((A-1)+(A+1)*c)/a0;a2=((A+1)+(A-1)*c-beta)/a0}else{b0=A*((A+1)+(A-1)*c+beta)/a0;b1=-2*A*((A-1)+(A+1)*c)/a0;b2=A*((A+1)+(A-1)*c-beta)/a0;a1=2*((A-1)-(A+1)*c)/a0;a2=((A+1)-(A-1)*c-beta)/a0}}else{const a0=1+alpha;if(b.type===3){b0=(1-c)/2/a0;b1=(1-c)/a0;b2=(1-c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===4){b0=(1+c)/2/a0;b1=-(1+c)/a0;b2=(1+c)/2/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else if(b.type===5){b0=alpha/a0;b1=0;b2=-alpha/a0;a1=-2*c/a0;a2=(1-alpha)/a0}else{b0=(1-alpha)/a0;b1=-2*c/a0;b2=(1+alpha)/a0;a1=-2*c/a0;a2=(1-alpha)/a0}}const phase=2*Math.PI*f/sr,cr=Math.cos(phase),ci=-Math.sin(phase),z2r=cr*cr-ci*ci,z2i=2*cr*ci,nr=b0+b1*cr+b2*z2r,ni=b1*ci+b2*z2i,dr=1+a1*cr+a2*z2r,di=a1*ci+a2*z2i;return 20*Math.log10(Math.max(1e-9,Math.hypot(nr,ni)/Math.hypot(dr,di)))}
+function totalDb(f){let v=Number(preamp.value);if(!enabledBox.checked)return v;for(const b of bands)v+=responseDb(f,b);return v}
 function draw(){const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(1,rect.width),h=Math.max(1,rect.height);if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)}ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);const p={l:58,r:w-18,t:15,b:h-29},lo=Math.log10(20),span=Math.log10(20000)-lo;const x=f=>p.l+(Math.log10(Math.max(20,Math.min(20000,f)))-lo)/span*(p.r-p.l),y=db=>p.t+(24-Math.max(-24,Math.min(24,db)))/48*(p.b-p.t);ctx.font="11px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";for(let db=-24;db<=24;db+=6){const yy=y(db);ctx.strokeStyle=db===0?"#777":"#383838";ctx.setLineDash(db===0?[5,4]:[]);ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(p.r,yy);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(`${db>0?"+":""}${db} dB`,p.l-7,yy)}ctx.setLineDash([]);const ticks=[20,50,100,200,500,1000,2000,5000,10000,20000];ctx.textAlign="center";ctx.textBaseline="top";for(const f of ticks){const xx=x(f);ctx.strokeStyle="#303030";ctx.beginPath();ctx.moveTo(xx,p.t);ctx.lineTo(xx,p.b);ctx.stroke();ctx.fillStyle="#aaa";ctx.fillText(f>=1000?`${f/1000}k`:String(f),xx,p.b+7)}
   for(let i=0;i<10;i++){ctx.beginPath();for(let j=0;j<=220;j++){const f=20*1000**(j/220),yy=y(responseDb(f,bands[i]));if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}ctx.strokeStyle=bands[i].enabled?COLORS[i]+"99":"#55555555";ctx.lineWidth=i===selected?1.7:1;ctx.stroke()}
-  ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),yy=y(totalDb(f));if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
+  let peak=-Infinity;ctx.beginPath();for(let j=0;j<=300;j++){const f=20*1000**(j/300),db=totalDb(f),yy=y(db);peak=Math.max(peak,db);if(j===0)ctx.moveTo(x(f),yy);else ctx.lineTo(x(f),yy)}document.querySelector("#headroom").textContent=peak>0.05?"Possible clipping (+"+peak.toFixed(1)+" dB)":"";ctx.strokeStyle="#ed143d";ctx.lineWidth=3;ctx.stroke();
   bands.forEach((b,i)=>{const xx=x(b.frequency_hz),yy=y(totalDb(b.frequency_hz));ctx.beginPath();ctx.arc(xx,yy,i===selected?9:7,0,Math.PI*2);ctx.fillStyle=b.enabled?COLORS[i]:"#555";ctx.fill();ctx.lineWidth=i===selected?3:1.5;ctx.strokeStyle="#fff";ctx.stroke();ctx.fillStyle="#fff";ctx.font="bold 10px Segoe UI";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+1),xx,yy)})}
 function pointerPos(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
 function freqAt(px){const r=canvas.getBoundingClientRect(),left=58,right=r.width-18,t=Math.max(0,Math.min(1,(px-left)/(right-left)));return 20*1000**t}
 function gainDelta(dy){const r=canvas.getBoundingClientRect(),top=15,bottom=r.height-29;return -dy*48/(bottom-top)}
 canvas.addEventListener("pointerdown",e=>{const p=pointerPos(e),r=canvas.getBoundingClientRect(),left=58,right=r.width-18,top=15,bottom=r.height-29;let best=-1,dist=20;bands.forEach((b,i)=>{const dx=(p.x-(left+(Math.log10(b.frequency_hz/20)/Math.log10(1000))*(right-left))),dy=p.y-(top+(24-totalDb(b.frequency_hz))/48*(bottom-top)),d=Math.hypot(dx,dy);if(d<dist){dist=d;best=i}});if(best>=0){selectBand(best);drag={i:best,x:p.x,y:p.y,f:bands[best].frequency_hz,g:bands[best].gain_db};canvas.setPointerCapture(e.pointerId);e.preventDefault()}});
-canvas.addEventListener("pointermove",e=>{if(!drag)return;const p=pointerPos(e);updateBand(drag.i,{frequency_hz:freqAt(p.x),gain_db:drag.g+gainDelta(p.y-drag.y)})});
+canvas.addEventListener("pointermove",e=>{if(!drag)return;const p=pointerPos(e),patch={frequency_hz:freqAt(p.x)};if(usesGain(bands[drag.i].type))patch.gain_db=drag.g+gainDelta(p.y-drag.y);updateBand(drag.i,patch)});
 canvas.addEventListener("pointerup",()=>drag=null);canvas.addEventListener("pointercancel",()=>drag=null);
 canvas.addEventListener("wheel",e=>{const p=pointerPos(e),r=canvas.getBoundingClientRect(),left=58,right=r.width-18,top=15,bottom=r.height-29;let best=-1,dist=20;bands.forEach((b,i)=>{const dx=p.x-(left+(Math.log10(b.frequency_hz/20)/Math.log10(1000))*(right-left)),dy=p.y-(top+(24-totalDb(b.frequency_hz))/48*(bottom-top)),d=Math.hypot(dx,dy);if(d<dist){dist=d;best=i}});if(best>=0){e.preventDefault();const q=Math.max(.3,Math.min(10,bands[best].q+(e.deltaY<0?.1:-.1)));updateBand(best,{q})}},{passive:false});
 makeCards();syncCards();selectBand(0);new ResizeObserver(draw).observe(canvas);window.addEventListener("resize",draw);

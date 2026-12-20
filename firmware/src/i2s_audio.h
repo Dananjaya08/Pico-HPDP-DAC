@@ -4,8 +4,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define OUTPUT_ATTEN_DB (-20)
-#define I2S_AUDIO_ATTEN_Q16 6554u
 #define I2S_AUDIO_FADE_MAX_Q15 32768u
 #define I2S_AUDIO_FADE_STEP_Q15 14u
 

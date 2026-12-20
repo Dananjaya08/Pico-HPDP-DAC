@@ -36,7 +36,7 @@ int32_t i2s_audio_scale_sample(int32_t sample, uint32_t fade_q15)
     }
 
     const int64_t scaled =
-        ((int64_t)sample * I2S_AUDIO_ATTEN_Q16 * fade_q15) >> 31;
+        ((int64_t)sample * fade_q15) >> 15;
     return (int32_t)scaled;
 }
 

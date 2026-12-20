@@ -1,0 +1,32 @@
+# Development roadmap
+
+This roadmap records the user's current priorities. Items below are planned unless marked implemented; it does not claim they are already in firmware.
+
+## PEQ and DSP work
+
+- Implemented: ten-band PEQ supports peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, and all-pass filters with live HID control and OLED/button editing. All seven types use Q from 0.3 to 10. Band/global enable controls provide bypass.
+- Preserve smooth live updates while changing filter type or parameters.
+
+## Core ownership target
+
+- Core 0: TinyUSB device stack, USB HID/CDC control handling, buttons, OLED, and app-facing status requests.
+- Core 1: real-time audio path, I2S/DMA service, and per-sample DSP/PEQ.
+- Core 0 publishes prepared settings at most once per DMA block. See [PEQ review](PEQ_REVIEW.md).
+- Implemented in the current source: DMA audio/DSP is on Core 1 and TinyUSB/HID/control/UI is on Core 0. Verify sustained USB/audio/UI concurrency on hardware before treating the split as proven.
+
+## Device telemetry for the app
+
+- GET_STATUS estimates Core 0 time outside interrupt sleep, Core 1 foreground plus DMA interrupt work, and approximate chip temperature. Load updates every two seconds.
+- Check the once-per-second COM line starting with `core0 timer=` during playback and pause. A zero timer flag means polling fallback. `waits` counts sleeps lasting at least one microsecond. `idle_us` measures sleep, `usb_us` covers TinyUSB, CDC and HID tasks, and `ui_us` covers buttons, OLED and PEQ publication. Interrupts can overlap the task timings. Logging and other work are outside those two task totals. Check stream activity with `usb_rx_bytes/s` and watch underruns, overruns and TX stalls.
+- Implemented: the app polls telemetry every 2.5 seconds.
+- Load values measure instrumented work time over a two-second window. They exclude some interrupt and polling overhead, so treat them as estimates rather than operating-system CPU utilization.
+- The internal RP2350 ADC temperature reading is an approximate die temperature, not ambient temperature.
+- Still needed: compare telemetry behavior against sustained hardware playback and decide whether the work counters should include more interrupt accounting.
+
+## Deferred platform work
+
+- Add 16-bit playback support.
+- Add sample rates through 96 kHz, including descriptors, packet sizing, USB buffers, feedback, and I2S clocking.
+- Decide the order for 16-bit and 96 kHz work after PEQ/filter work and the core split are stable.
+- The firmware now executes from SRAM. Verify continuity during flash writes when implementing preset storage.
+- Push the project to GitHub later, after the local firmware and documentation are ready for that step.

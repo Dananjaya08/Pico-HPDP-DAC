@@ -6,7 +6,18 @@
 
 #define PEQ_BAND_COUNT 10u
 
+typedef enum {
+    PEQ_FILTER_PEAK = 0,
+    PEQ_FILTER_LOW_SHELF = 1,
+    PEQ_FILTER_HIGH_SHELF = 2,
+    PEQ_FILTER_LOW_PASS = 3,
+    PEQ_FILTER_HIGH_PASS = 4,
+    PEQ_FILTER_BAND_PASS = 5,
+    PEQ_FILTER_ALL_PASS = 6,
+} peq_filter_type_t;
+
 typedef struct {
+    peq_filter_type_t type;
     float frequency_hz;
     float gain_db;
     float q;
@@ -15,8 +26,13 @@ typedef struct {
 
 void peq_init(uint32_t sample_rate_hz);
 void peq_set_sample_rate(uint32_t sample_rate_hz);
-void peq_service_core1(void);
+void peq_publish_core0(void);
+void peq_begin_block(void);
 uint32_t peq_get_sample_rate(void);
+
+/* Core 0 controls preamp in tenths of a dB. */
+int16_t peq_get_preamp(void);
+bool peq_set_preamp(int16_t tenths_db);
 
 bool peq_get_enabled(void);
 void peq_set_enabled(bool enabled);

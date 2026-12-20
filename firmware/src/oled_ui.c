@@ -8,10 +8,12 @@
 
 typedef enum {
     EDIT_BAND = 0,
+    EDIT_TYPE,
     EDIT_FREQUENCY,
     EDIT_GAIN,
     EDIT_Q,
     EDIT_ENABLE,
+    EDIT_PREAMP,
     EDIT_FIELD_COUNT
 } edit_field_t;
 
@@ -42,14 +44,23 @@ static void adjust_selected(int direction)
             (int)PEQ_BAND_COUNT);
         dirty = true;
         return;
+    case EDIT_TYPE:
+        band.type = (peq_filter_type_t)(
+            ((int)band.type + direction + 7) % 7);
+        break;
     case EDIT_FREQUENCY: {
-        const float max_frequency = (float)peq_get_sample_rate() * 0.45f;
+        const float max_frequency = (float)44100u * 0.489f;
         band.frequency_hz += frequency_step(band.frequency_hz) * (float)direction;
         if (band.frequency_hz < 20.0f) band.frequency_hz = 20.0f;
         if (band.frequency_hz > max_frequency) band.frequency_hz = max_frequency;
         break;
     }
     case EDIT_GAIN:
+        if (band.type != PEQ_FILTER_PEAK &&
+            band.type != PEQ_FILTER_LOW_SHELF &&
+            band.type != PEQ_FILTER_HIGH_SHELF) {
+            return;
+        }
         band.gain_db += 0.5f * (float)direction;
         if (band.gain_db < -12.0f) band.gain_db = -12.0f;
         if (band.gain_db > 12.0f) band.gain_db = 12.0f;
@@ -59,6 +70,9 @@ static void adjust_selected(int direction)
         if (band.q < 0.3f) band.q = 0.3f;
         if (band.q > 10.0f) band.q = 10.0f;
         break;
+    case EDIT_PREAMP:
+        if (peq_set_preamp(peq_get_preamp() + direction)) dirty = true;
+        return;
     case EDIT_ENABLE:
         band.enabled = !band.enabled;
         break;
@@ -91,7 +105,7 @@ static void handle_button_events(uint8_t events)
 static const char *edit_field_name(void)
 {
     static const char *const names[EDIT_FIELD_COUNT] = {
-        "BAND", "FREQ", "GAIN", "Q", "ENABLE"
+        "BAND", "TYPE", "FREQ", "GAIN", "Q", "ENABLE", "PRE"
     };
     return names[edit_field];
 }
@@ -109,6 +123,9 @@ static void render(void)
         (unsigned)(gain_tenths < 0 ? -gain_tenths : gain_tenths);
     const unsigned frequency_hz = (unsigned)(band.frequency_hz + 0.5f);
     const unsigned q_tenths = (unsigned)(band.q * 10.0f + 0.5f);
+    static const char *const type_names[] = {
+        "PK", "LS", "HS", "LP", "HP", "BP", "AP"
+    };
     char line[24];
 
     oled_clear();
@@ -117,17 +134,19 @@ static void render(void)
              peq_get_enabled() ? "ON" : "BYP", (unsigned)(selected_band + 1u));
     oled_draw_text(0, 2, line, 1u, false);
 
-    snprintf(line, sizeof(line), "EDIT:%s", edit_field_name());
+    const int pre = peq_get_preamp();
+    const int magnitude = pre < 0 ? -pre : pre;
+    snprintf(line, sizeof(line), "%s PRE:%c%d.%ddB", edit_field_name(),
+             pre < 0 ? '-' : '+', magnitude / 10, magnitude % 10);
     oled_draw_text(0, 15, line, 1u, false);
 
-    snprintf(line, sizeof(line), "F:%uHz G:%c%u.%udB",
-             frequency_hz, gain_tenths < 0 ? '-' : '+',
-             abs_gain_tenths / 10u, abs_gain_tenths % 10u);
+    snprintf(line, sizeof(line), "T:%s F:%uHz", type_names[band.type], frequency_hz);
     oled_draw_text(0, 28, line, 1u, false);
 
-    snprintf(line, sizeof(line), "Q:%u.%u %s",
-             q_tenths / 10u, q_tenths % 10u,
-             band.enabled ? "BAND ON" : "BAND OFF");
+    snprintf(line, sizeof(line), "G:%c%u.%u Q:%u.%u %s",
+             gain_tenths < 0 ? '-' : '+', abs_gain_tenths / 10u,
+             abs_gain_tenths % 10u, q_tenths / 10u, q_tenths % 10u,
+             band.enabled ? "ON" : "OFF");
     oled_draw_text(0, 41, line, 1u, false);
     oled_draw_text(0, 54, "OK=FIELD BACK=BYP", 1u, false);
 }
@@ -142,7 +161,12 @@ void oled_ui_init(void)
 
 void oled_ui_update(uint64_t now_us, uint8_t button_press_events)
 {
+    static int16_t displayed_preamp;
     handle_button_events(button_press_events);
+    if (displayed_preamp != peq_get_preamp()) {
+        displayed_preamp = peq_get_preamp();
+        dirty = true;
+    }
 
     if (!oled_is_present() || !dirty) {
         return;

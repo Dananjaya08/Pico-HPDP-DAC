@@ -67,6 +67,7 @@ add_executable(pico_dac_stage3a
     src/oled.c
     src/oled_ui.c
     src/peq.c
+    src/system_monitor.c
     src/usb_descriptors.c
     src/usb_device.c
 )
@@ -75,6 +76,7 @@ target_compile_definitions(pico_dac_stage3a PRIVATE FW_GIT_SHA=\"${FW_GIT_SHA}\"
 
 target_link_libraries(pico_dac_stage3a
     hardware_dma
+    hardware_adc
     hardware_i2c
     hardware_irq
     pico_multicore
@@ -91,8 +93,9 @@ target_include_directories(pico_dac_stage3a PRIVATE
 )
 pico_generate_pio_header(pico_dac_stage3a ${CMAKE_CURRENT_LIST_DIR}/src/i2s_tone.pio)
 
-pico_enable_stdio_uart(pico_dac_stage3a 1)
+pico_enable_stdio_uart(pico_dac_stage3a 0)
 pico_enable_stdio_usb(pico_dac_stage3a 0)
+pico_set_binary_type(pico_dac_stage3a copy_to_ram)
 pico_add_extra_outputs(pico_dac_stage3a)
 
 message(STATUS "Pico SDK version: ${PICO_SDK_VERSION_STRING}")

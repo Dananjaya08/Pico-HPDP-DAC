@@ -25,11 +25,10 @@ typedef struct {
     uint32_t tx_queue_drops;
 } usb_cdc_stats_t;
 
-bool usb_audio_stream_active(void);
 void usb_device_cdc_task(void);
+void usb_device_logf(const char *format, ...);
 void usb_device_hid_init(void);
 void usb_device_hid_task(void);
-void usb_device_core1_task(void);
 void usb_audio_feedback_set_rate(uint32_t sample_rate_hz);
 usb_audio_stats_t usb_audio_take_stats(void);
 usb_cdc_stats_t usb_device_cdc_stats(void);

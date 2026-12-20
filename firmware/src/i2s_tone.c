@@ -10,11 +10,11 @@
 #include "audio_ring.h"
 #include "i2s_audio.h"
 #include "peq.h"
+#include "system_monitor.h"
 #include "i2s_tone.pio.h"
 #include "i2s_tone_config.h"
 #include "i2s_tone_samples.h"
 #include "pico/stdlib.h"
-#include "usb_device.h"
 
 #define I2S_BCK_GPIO 2u
 #define I2S_LRCK_GPIO 3u
@@ -22,7 +22,6 @@
 #define I2S_DMA_CHANNEL_COUNT 2u
 #define I2S_TONE_START_SILENCE_US 200000u
 #define I2S_DMA_IRQ_PRIORITY 0x40u
-#define USB_DEVICE_IRQ_PRIORITY 0x80u
 #define AUDIO_RING_PREFILL_FRAMES 1536u
 
 typedef enum {
@@ -201,12 +200,13 @@ static void dma_irq_handler(void)
 
         dma_irqn_acknowledge_channel(0, channel);
         ++dma_blocks;
+        peq_begin_block();
 
         if (audio_ring_consume_flush_from_dma_irq()) {
             stream_state = I2S_TONE_STATE_PREFILL;
             i2s_audio_fade_reset(&stream_fade);
         }
-        const bool audio_stream_active = usb_audio_stream_active();
+        const bool audio_stream_active = audio_ring_stream_active();
         if (audio_stream_active) {
             tone_test_disabled = true;
             tone_active = false;
@@ -329,6 +329,7 @@ static void dma_irq_handler(void)
     if (duration_us > max_irq_duration_us) {
         max_irq_duration_us = duration_us;
     }
+    system_monitor_record_core1_irq(duration_us);
 }
 
 bool i2s_tone_init(void)
@@ -399,13 +400,7 @@ bool i2s_tone_init(void)
         dma_channel_set_irq0_enabled(channel, true);
     }
 
-    irq_add_shared_handler(
-        DMA_IRQ_0,
-        dma_irq_handler,
-        PICO_SHARED_IRQ_HANDLER_DEFAULT_ORDER_PRIORITY);
-    irq_set_priority(DMA_IRQ_0, I2S_DMA_IRQ_PRIORITY);
-    irq_set_priority(USBCTRL_IRQ, USB_DEVICE_IRQ_PRIORITY);
-    irq_set_enabled(DMA_IRQ_0, true);
+    irq_set_enabled(DMA_IRQ_0, false);
 
     tone_active = false;
     tone_test_disabled = false;
@@ -424,9 +419,34 @@ bool i2s_tone_init(void)
     stream_started_at_us = time_us_32();
     initialized = true;
 
+    return true;
+}
+
+void i2s_tone_core1_start(void)
+{
+    if (!initialized) return;
+
+    irq_set_exclusive_handler(DMA_IRQ_0, dma_irq_handler);
+    irq_set_priority(DMA_IRQ_0, I2S_DMA_IRQ_PRIORITY);
+    irq_set_enabled(DMA_IRQ_0, true);
     pio_sm_set_enabled(i2s_pio, i2s_sm, true);
     dma_start_channel_mask(1u << dma_channels[0]);
-    return true;
+}
+
+void audio_dsp_core1_task(void)
+{
+    i2s_tone_core1_start();
+    for (;;) {
+        const uint32_t work_started_us = time_us_32();
+        const uint32_t irq_started_us = system_monitor_core1_irq_total_us();
+        i2s_tone_poll();
+        const uint32_t elapsed_us = time_us_32() - work_started_us;
+        const uint32_t irq_elapsed_us =
+            system_monitor_core1_irq_total_us() - irq_started_us;
+        system_monitor_record_core1_work(
+            elapsed_us > irq_elapsed_us ? elapsed_us - irq_elapsed_us : 0u);
+        __wfi();
+    }
 }
 
 void i2s_tone_poll(void)
@@ -451,7 +471,6 @@ void i2s_tone_poll(void)
 
 i2s_tone_stats_t i2s_tone_take_stats(void)
 {
-    const uint32_t interrupt_state = save_and_disable_interrupts();
     const i2s_tone_stats_t stats = {
         .dma_blocks = dma_blocks,
         .max_irq_duration_us = max_irq_duration_us,
@@ -468,9 +487,5 @@ i2s_tone_stats_t i2s_tone_take_stats(void)
         .tone_active = tone_active,
         .state = stream_state,
     };
-    max_irq_duration_us = 0;
-    ring_fill_min = UINT32_MAX;
-    ring_fill_max = 0;
-    restore_interrupts(interrupt_state);
     return stats;
 }

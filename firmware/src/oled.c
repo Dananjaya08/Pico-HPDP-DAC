@@ -1,11 +1,11 @@
 #include "oled.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
 #include "pico/time.h"
+#include "usb_device.h"
 
 #define OLED_I2C_PORT i2c1
 #define OLED_SCAN_START_ADDR 0x08u
@@ -133,7 +133,7 @@ static bool oled_scan_bus_and_probe_oled(void)
     bool found_oled = false;
     uint32_t found_count = 0;
 
-    printf("I2C1 scan (0x%02X-0x%02X, SDA=GP%u, SCL=GP%u):",
+    usb_device_logf("I2C1 scan (0x%02X-0x%02X, SDA=GP%u, SCL=GP%u):",
            OLED_SCAN_START_ADDR,
            OLED_SCAN_END_ADDR,
            OLED_I2C_SDA_GPIO,
@@ -144,7 +144,7 @@ static bool oled_scan_bus_and_probe_oled(void)
         const int rc = i2c_read_timeout_us(
             OLED_I2C_PORT, addr, &rx, 1u, false, OLED_PROBE_TIMEOUT_US);
         if (rc >= 0) {
-            printf(" 0x%02X", addr);
+            usb_device_logf(" 0x%02X", addr);
             ++found_count;
             if (addr == OLED_I2C_ADDR) {
                 found_oled = true;
@@ -153,9 +153,9 @@ static bool oled_scan_bus_and_probe_oled(void)
     }
 
     if (found_count == 0u) {
-        printf(" none");
+        usb_device_logf(" none");
     }
-    printf("\r\n");
+    usb_device_logf("\r\n");
 
     return found_oled;
 }
@@ -175,7 +175,7 @@ bool oled_init(void)
     dirty_pages = 0;
 
     if (!oled_scan_bus_and_probe_oled()) {
-        printf("WARNING: OLED not found at 0x%02X (I2C1 SDA=GP%u SCL=GP%u); "
+        usb_device_logf("WARNING: OLED not found at 0x%02X (I2C1 SDA=GP%u SCL=GP%u); "
                "continuing without OLED\r\n",
                OLED_I2C_ADDR,
                OLED_I2C_SDA_GPIO,
@@ -204,7 +204,7 @@ bool oled_init(void)
 
     for (size_t i = 0; i < sizeof(init_seq); ++i) {
         if (!oled_write_cmd(init_seq[i])) {
-            printf("WARNING: OLED init failed at cmd[%u]=0x%02X (addr=0x%02X); "
+            usb_device_logf("WARNING: OLED init failed at cmd[%u]=0x%02X (addr=0x%02X); "
                    "continuing without OLED\r\n",
                    (unsigned)i,
                    init_seq[i],
@@ -215,7 +215,7 @@ bool oled_init(void)
 
     oled_present = true;
     dirty_pages = 0xFFu;
-    printf("OLED SSD1306/SSD1315 initialized at 0x%02X\r\n", OLED_I2C_ADDR);
+    usb_device_logf("OLED SSD1306/SSD1315 initialized at 0x%02X\r\n", OLED_I2C_ADDR);
     return true;
 }
 
@@ -382,12 +382,12 @@ void oled_flush_step(void)
         } else {
             oled_present = false;
             dirty_pages = 0u;
-            printf("WARNING: OLED data write failed (rc=%d); disabling OLED flush\r\n", data_rc);
+            usb_device_logf("WARNING: OLED data write failed (rc=%d); disabling OLED flush\r\n", data_rc);
         }
     } else {
         oled_present = false;
         dirty_pages = 0u;
-        printf("WARNING: OLED cmd write failed (rc=%d); disabling OLED flush\r\n", cmd_rc);
+        usb_device_logf("WARNING: OLED cmd write failed (rc=%d); disabling OLED flush\r\n", cmd_rc);
     }
 
     next_flush_page = (uint8_t)((page + 1u) % OLED_PAGES);

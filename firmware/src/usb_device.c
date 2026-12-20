@@ -1,4 +1,5 @@
 #include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -7,7 +8,7 @@
 #include "i2s_tone.h"
 #include "peq.h"
 #include "pico/time.h"
-#include "hardware/sync.h"
+#include "system_monitor.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
 #include "usb_device.h"
@@ -98,6 +99,12 @@ static volatile uint32_t feedback_nominal_q16 = 3145728u;
 static volatile int32_t feedback_correction_ppm;
 static uint32_t feedback_fill_q8;
 static bool feedback_fill_initialized;
+
+static void set_audio_stream_active(bool active)
+{
+    audio_stream_is_active = active;
+    audio_ring_set_stream_active(active);
+}
 
 static bool supported_sample_rate(uint32_t sample_rate);
 
@@ -227,7 +234,7 @@ void tud_control_request_debug_cb(
         return;
     }
 
-    printf(
+    usb_device_logf(
         "USB UAC2 clock EP0 bmRequestType=0x%02x"
         " bRequest=0x%02x wValue=0x%04x wIndex=0x%04x wLength=%u\r\n",
         (unsigned)request->bmRequestType,
@@ -252,7 +259,7 @@ static bool audio_clock_get_request(
             };
             const bool queued = tud_audio_buffer_and_schedule_control_xfer(
                 rhport, request, &current, sizeof(current));
-            printf(
+            usb_device_logf(
                 "USB rate GET_CUR requested=%" PRIu32 " response=%s\r\n",
                 requested_rate_hz,
                 queued ? "queued" : "failed");
@@ -272,7 +279,7 @@ static bool audio_clock_get_request(
 
             const bool queued = tud_audio_buffer_and_schedule_control_xfer(
                 rhport, request, &range, sizeof(range));
-            printf(
+            usb_device_logf(
                 "USB rate GET_RANGE values=44100,48000 response=%s\r\n",
                 queued ? "queued" : "failed");
             return queued;
@@ -284,11 +291,11 @@ static bool audio_clock_get_request(
         audio20_control_cur_1_t valid = {.bCur = 1};
         const bool queued = tud_audio_buffer_and_schedule_control_xfer(
             rhport, request, &valid, sizeof(valid));
-        printf("USB rate GET_VALID value=1 response=%s\r\n", queued ? "queued" : "failed");
+        usb_device_logf("USB rate GET_VALID value=1 response=%s\r\n", queued ? "queued" : "failed");
         return queued;
     }
 
-    printf(
+    usb_device_logf(
         "USB rate GET rejected selector=%u request=%u\r\n",
         (unsigned)selector,
         (unsigned)request->bRequest);
@@ -306,7 +313,7 @@ static bool audio_clock_set_request(
     if (selector != AUDIO20_CS_CTRL_SAM_FREQ ||
         request->bRequest != AUDIO20_CS_REQ_CUR ||
         request->wLength != sizeof(audio20_control_cur_4_t)) {
-        printf(
+        usb_device_logf(
             "USB rate SET data_rate=unavailable result=rejected"
             " selector=%u request=%u length=%u\r\n",
             (unsigned)selector,
@@ -319,15 +326,15 @@ static bool audio_clock_set_request(
         (audio20_control_cur_4_t const *)buffer;
     const uint32_t requested =
         tu_le32toh((uint32_t)current->bCur);
-    printf("USB rate SET requested=%" PRIu32 "\r\n", requested);
+    usb_device_logf("USB rate SET requested=%" PRIu32 "\r\n", requested);
 
     if (!supported_sample_rate(requested) ||
         !i2s_tone_request_sample_rate(requested)) {
-        printf("USB rate SET rejected=%" PRIu32 "\r\n", requested);
+        usb_device_logf("USB rate SET rejected=%" PRIu32 "\r\n", requested);
         return false;
     }
 
-    printf("USB rate SET accepted=%" PRIu32 "\r\n", requested);
+    usb_device_logf("USB rate SET accepted=%" PRIu32 "\r\n", requested);
     usb_audio_feedback_set_rate(requested);
     return true;
 }
@@ -341,7 +348,7 @@ bool tud_audio_get_req_entity_cb(
         return audio_clock_get_request(rhport, request);
     }
 
-    printf(
+    usb_device_logf(
         "USB audio GET unsupported entity=%u selector=%u\r\n",
         (unsigned)entity,
         (unsigned)TU_U16_HIGH(request->wValue));
@@ -366,7 +373,7 @@ bool tud_audio_set_req_entity_cb(
             (audio20_control_cur_4_t const *)buffer;
         const uint32_t requested =
             tu_le32toh((uint32_t)current->bCur);
-        printf(
+        usb_device_logf(
             "USB rate SET data_rate=%" PRIu32
             " result=rejected reason=entity_%u\r\n",
             requested,
@@ -374,7 +381,7 @@ bool tud_audio_set_req_entity_cb(
         return false;
     }
 
-    printf(
+    usb_device_logf(
         "USB audio SET unsupported entity=%u selector=%u result=rejected\r\n",
         (unsigned)entity,
         (unsigned)selector);
@@ -464,7 +471,7 @@ bool tud_audio_set_itf_cb(
 
     const uint8_t interface_number = (uint8_t)tu_le16toh(request->wIndex);
     const uint8_t alternate_setting = (uint8_t)tu_le16toh(request->wValue);
-    printf(
+    usb_device_logf(
         "USB set_interface itf=%u alt=%u\r\n",
         (unsigned)interface_number,
         (unsigned)alternate_setting);
@@ -476,12 +483,12 @@ bool tud_audio_set_itf_cb(
 
     if (alternate_setting == 0u) {
         ++usb_stream_generation;
-        audio_stream_is_active = false;
+        set_audio_stream_active(false);
         audio_ring_request_flush();
     } else {
         ++usb_stream_generation;
         audio_ring_request_flush();
-        audio_stream_is_active = true;
+        set_audio_stream_active(true);
         usb_audio_feedback_set_rate(i2s_tone_requested_rate_hz());
     }
     return true;
@@ -495,7 +502,7 @@ bool tud_audio_set_itf_close_ep_cb(
 
     const uint8_t interface_number = (uint8_t)tu_le16toh(request->wIndex);
     if (interface_number == ITF_NUM_AUDIO_STREAMING) {
-        audio_stream_is_active = false;
+        set_audio_stream_active(false);
         audio_ring_request_flush();
     }
     return true;
@@ -503,38 +510,33 @@ bool tud_audio_set_itf_close_ep_cb(
 
 void tud_mount_cb(void)
 {
-    audio_stream_is_active = false;
+    set_audio_stream_active(false);
     audio_ring_request_flush();
     reset_audio_feedback_controller(i2s_tone_requested_rate_hz());
-    printf("USB mount\r\n");
+    usb_device_logf("USB mount\r\n");
 }
 
 void tud_umount_cb(void)
 {
     ++usb_stream_generation;
-    audio_stream_is_active = false;
+    set_audio_stream_active(false);
     audio_ring_request_flush();
-    printf("USB unmount\r\n");
+    usb_device_logf("USB unmount\r\n");
 }
 
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     ++usb_stream_generation;
-    audio_stream_is_active = false;
+    set_audio_stream_active(false);
     audio_ring_request_flush();
-    printf("USB suspend remote_wakeup=%u\r\n", remote_wakeup_en ? 1u : 0u);
+    usb_device_logf("USB suspend remote_wakeup=%u\r\n", remote_wakeup_en ? 1u : 0u);
 }
 
 void tud_resume_cb(void)
 {
-    audio_stream_is_active = false;
+    set_audio_stream_active(false);
     audio_ring_request_flush();
-    printf("USB resume\r\n");
-}
-
-bool usb_audio_stream_active(void)
-{
-    return audio_stream_is_active;
+    usb_device_logf("USB resume\r\n");
 }
 
 usb_audio_stats_t usb_audio_take_stats(void)
@@ -573,6 +575,20 @@ static uint32_t cdc_rx_lines;
 static uint32_t cdc_tx_bytes;
 static uint32_t cdc_tx_queue_drops;
 
+static bool cdc_queue_bytes(const char *data, size_t length)
+{
+    if (length > CDC_TX_QUEUE_SIZE - cdc_tx_used) {
+        ++cdc_tx_queue_drops;
+        return false;
+    }
+    for (size_t i = 0u; i < length; ++i) {
+        cdc_tx_queue[cdc_tx_head] = data[i];
+        cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
+    }
+    cdc_tx_used = (uint16_t)(cdc_tx_used + length);
+    return true;
+}
+
 static bool cdc_queue_line(const char *line)
 {
     const size_t length = strlen(line);
@@ -580,16 +596,23 @@ static bool cdc_queue_line(const char *line)
         ++cdc_tx_queue_drops;
         return false;
     }
-    for (size_t i = 0u; i < length; ++i) {
-        cdc_tx_queue[cdc_tx_head] = line[i];
-        cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
-    }
-    cdc_tx_queue[cdc_tx_head] = '\r';
-    cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
-    cdc_tx_queue[cdc_tx_head] = '\n';
-    cdc_tx_head = (uint16_t)((cdc_tx_head + 1u) % CDC_TX_QUEUE_SIZE);
-    cdc_tx_used = (uint16_t)(cdc_tx_used + length + 2u);
-    return true;
+    (void)cdc_queue_bytes(line, length);
+    return cdc_queue_bytes("\r\n", 2u);
+}
+
+void usb_device_logf(const char *format, ...)
+{
+    char message[512];
+    va_list args;
+    va_start(args, format);
+    const int length = vsnprintf(message, sizeof(message), format, args);
+    va_end(args);
+
+    if (length <= 0) return;
+
+    size_t bytes = (size_t)length;
+    if (bytes >= sizeof(message)) bytes = sizeof(message) - 1u;
+    (void)cdc_queue_bytes(message, bytes);
 }
 
 void usb_device_cdc_task(void)
@@ -649,7 +672,7 @@ void tud_cdc_rx_cb(uint8_t interface_number)
                 if (!cdc_discard_line && cdc_command_length > 0u) {
                     cdc_command_line[cdc_command_length] = '\0';
                     ++cdc_rx_lines;
-                    printf("cdc_rx_line=%" PRIu32 " bytes=%u\r\n",
+                    usb_device_logf("cdc_rx_line=%" PRIu32 " bytes=%u\r\n",
                            cdc_rx_lines, (unsigned)cdc_command_length);
                     cdc_handle_command(cdc_command_line);
                 }
@@ -723,6 +746,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[3] = 0u;
         out[4] = peq_get_enabled() ? 1u : 0u;
         hid_u32_put(&out[5], peq_get_sample_rate());
+        out[9] = 1u; /* Preamp supported */
+        hid_u16_put(&out[10], (uint16_t)peq_get_preamp());
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -730,9 +755,10 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[3] = 0u;
         out[4] = in[3];
         hid_u32_put(&out[5], (uint32_t)(band.frequency_hz + 0.5f));
-        hid_u16_put(&out[9], (uint16_t)(int16_t)(band.gain_db * 100.0f));
+        hid_u16_put(&out[9], (uint16_t)(int16_t)(band.gain_db * 100.0f + (band.gain_db < 0 ? -0.5f : 0.5f)));
         hid_u16_put(&out[11], (uint16_t)(band.q * 1000.0f + 0.5f));
         out[13] = band.enabled ? 1u : 0u;
+        out[14] = (uint8_t)band.type;
         return;
     }
     case 0x03u: { /* SET_BAND */
@@ -740,8 +766,14 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         const float frequency = (float)hid_u32_get(&in[4]);
         const float gain = (float)(int16_t)hid_u16_get(&in[8]) / 100.0f;
         const float q = (float)hid_u16_get(&in[10]) / 1000.0f;
-        if (in[12] > 1u) return;
-        const peq_band_t band = {frequency, gain, q, in[12] != 0u};
+        if (in[12] > 1u || in[13] > (uint8_t)PEQ_FILTER_ALL_PASS) return;
+        const peq_band_t band = {
+            .type = (peq_filter_type_t)in[13],
+            .frequency_hz = frequency,
+            .gain_db = gain,
+            .q = q,
+            .enabled = in[12] != 0u,
+        };
         if (!peq_set_band(index, &band)) return;
         out[3] = 0u;
         return;
@@ -751,35 +783,39 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         peq_set_enabled(in[3] != 0u);
         out[3] = 0u;
         return;
+    case 0x05u: { /* GET_STATUS */
+        const system_monitor_status_t stats = system_monitor_get_status();
+        out[3] = 0u;
+        out[4] = stats.core0_load_percent;
+        out[5] = stats.core1_load_percent;
+        hid_u16_put(&out[6], (uint16_t)stats.temperature_centi_c);
+        hid_u32_put(&out[8], i2s_tone_sample_rate_hz());
+        hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
+        return;
+    }
+    case 0x06u: /* SET_PREAMP */
+        if (peq_set_preamp((int16_t)hid_u16_get(&in[3]))) out[3] = 0u;
+        return;
     default:
         return;
     }
 }
 
-void usb_device_core1_task(void)
+void usb_device_hid_task(void)
 {
     hid_packet_t command;
     hid_packet_t reply;
-    for (;;) {
-        peq_service_core1();
-        if (!hid_queue_pop(hid_commands, &hid_command_head,
-                           &hid_command_tail, &command)) {
-            sleep_ms(1u);
-            continue;
-        }
+    if (hid_queue_pop(hid_commands, &hid_command_head,
+                      &hid_command_tail, &command)) {
         hid_process_command(&command, &reply);
         if (!hid_queue_push(hid_replies, &hid_reply_head,
                             &hid_reply_tail, reply.bytes)) {
             ++hid_reply_drops;
         }
     }
-}
-
-void usb_device_hid_task(void)
-{
-    if (!tud_hid_n_ready(0u)) return;
-    hid_packet_t reply;
-    if (!hid_queue_pop(hid_replies, &hid_reply_head,
-                       &hid_reply_tail, &reply)) return;
-    (void)tud_hid_n_report(0u, 0u, reply.bytes, PEQ_HID_REPORT_BYTES);
+    if (tud_hid_n_ready(0u) &&
+        hid_queue_pop(hid_replies, &hid_reply_head,
+                      &hid_reply_tail, &reply)) {
+        (void)tud_hid_n_report(0u, 0u, reply.bytes, PEQ_HID_REPORT_BYTES);
+    }
 }

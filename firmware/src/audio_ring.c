@@ -12,6 +12,19 @@ static audio_frame_t ring_frames[AUDIO_RING_CAPACITY];
 static volatile uint32_t wr_idx;
 static volatile uint32_t rd_idx;
 static volatile uint32_t flush_request;
+static volatile bool stream_active;
+
+void audio_ring_set_stream_active(bool active)
+{
+    stream_active = active;
+    __dmb();
+}
+
+bool audio_ring_stream_active(void)
+{
+    __dmb();
+    return stream_active;
+}
 
 bool audio_ring_push_from_usb_isr(audio_frame_t frame)
 {

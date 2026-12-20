@@ -65,6 +65,8 @@ All buttons are active-low with internal pull-ups. The other leg of each button 
 | --- | --- | --- |
 | UART TX | GP0 | USB-UART adapter RX, 3.3 V TTL |
 | UART RX | GP1 | USB-UART adapter TX, 3.3 V TTL |
+
+Current `feature/peq` firmware sends diagnostics through its native USB CDC COM port and disables UART stdio. GP0/GP1 are not needed for firmware logs on this branch.
 | GND | GND | Common ground |
 
 Reported serial settings: 115200 baud, 8 data bits, no parity, 1 stop bit (115200 8N1).
@@ -76,7 +78,7 @@ Reported serial settings: 115200 baud, 8 data bits, no parity, 1 stop bit (11520
 
 ## USB control concept
 
-Audio and control are intended to share the device's USB connection. The exact control interface/protocol has not been selected. HID or a vendor-specific USB interface are candidates alongside USB Audio. The protocol must support live DSP changes, preset selection, and device status for the Windows and Android apps.
+UAC2 playback, 64-byte Raw HID control and CDC diagnostics share one USB connection. See [the packet layout](USB_HID_PROTOCOL.md).
 
 The selected UAC mode should be stored persistently. Changing modes will normally require stopping the stream and USB re-enumeration so the host sees the selected audio descriptors.
 
@@ -104,13 +106,17 @@ These paths and line numbers were provided by the user via another agent and hav
 
 ## Open decisions and next steps
 
-1. Inspect the active firmware and document its build system, USB stack, audio descriptors, and implementation status.
-2. Confirm GP25 onboard LED behavior in the selected board configuration and update the firmware pin definition if needed.
-3. Choose how users select UAC1/UAC2 and define host re-enumeration behavior.
-4. Choose the USB control transport and define its command/data format before implementing the apps.
-5. Define PEQ parameter ranges, filter types, gain headroom, coefficient updates, and preset storage.
-6. Prioritize DSP effects after the basic audio and PEQ path is stable.
-7. Define OLED pages and button navigation for presets and device settings.
+1. Run sustained hardware playback with PEQ edits, CDC logging, buttons, OLED updates, and telemetry polling at once.
+2. Check peaking and shelf response, shelf Q behavior, and smooth filter changes with listening and measurements.
+3. Compare the two core work estimates and chip temperature with known operating conditions; adjust the estimates if needed.
+4. Add flash-saved presets and define preset selection in the app and OLED UI.
+5. Plan 16-bit playback and 96 kHz after the current audio/core architecture is stable.
+6. Decide whether selectable UAC1 playback is still required and define its re-enumeration behavior.
+7. Choose additional DSP effects after PEQ behavior is stable.
+
+## Current development priorities
+
+See [ROADMAP.md](ROADMAP.md) for the agreed follow-up items and implementation status. The current target and source use Core 0 for TinyUSB, control, OLED, and buttons, and Core 1 for real-time audio and DSP/PEQ. This architecture and the newly added filters/telemetry still need sustained hardware validation.
 
 ## Initial architecture sketch
 
@@ -118,8 +124,8 @@ These paths and line numbers were provided by the user via another agent and hav
 flowchart LR
     Host[Windows or Android host]
     USB[USB connection: audio plus control]
-    MCU[Waveshare RP2350-Plus]
-    DSP[DSP: gain, 10-band PEQ, selected effects]
+    Core0[Core 0: TinyUSB, control, OLED, buttons]
+    Core1[Core 1: audio, DSP, PEQ]
     I2S[I2S via PIO0: GP2, GP3, GP4]
     DAC[PCM5102A]
     UI[128 x 64 OLED: I2C1 GP6/GP7]
@@ -127,9 +133,10 @@ flowchart LR
     Flash[16 MB onboard flash: firmware and settings/presets]
 
     Host <--> USB
-    USB <--> MCU
-    MCU --> DSP --> I2S --> DAC
-    MCU <--> UI
-    Buttons --> MCU
-    MCU <--> Flash
+    USB <--> Core0
+    Core0 <--> Core1
+    Core1 --> DSP[DSP: gain, 10-band PEQ, selected effects] --> I2S --> DAC
+    Core0 <--> UI
+    Buttons --> Core0
+    Core0 <--> Flash
 ~~~

@@ -25,6 +25,8 @@ typedef struct {
 } i2s_tone_stats_t;
 
 bool i2s_tone_init(void);
+void i2s_tone_core1_start(void);
+void audio_dsp_core1_task(void);
 bool i2s_tone_request_sample_rate(uint32_t rate_hz);
 uint32_t i2s_tone_sample_rate_hz(void);
 uint32_t i2s_tone_requested_rate_hz(void);

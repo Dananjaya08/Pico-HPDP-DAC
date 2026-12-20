@@ -1,9 +1,8 @@
 #include "buttons.h"
 
-#include <stdio.h>
-
 #include "hardware/gpio.h"
 #include "pico/time.h"
+#include "usb_device.h"
 
 typedef struct {
     uint gpio;
@@ -62,7 +61,7 @@ void buttons_poll(uint64_t now_us)
             } else {
                 stable_mask &= (uint8_t)~(1u << i);
             }
-            printf("button=%s event=%s uptime_ms=%llu\r\n",
+            usb_device_logf("button=%s event=%s uptime_ms=%llu\r\n",
                    buttons[i].name,
                    buttons[i].stable_pressed ? "press" : "release",
                    (unsigned long long)(now_us / 1000u));

@@ -6,7 +6,13 @@ Firmware for the Waveshare RP2350-Plus 16 MB, PCM5102A, OLED, and four-button US
 
 The initial baseline is the locally copied UAC2 prototype in firmware/. It preserves the existing GPIO wiring, uses the Waveshare onboard LED on GP25, and currently exposes stereo 24-bit playback at 44.1 and 48 kHz. A brief user hardware check confirmed startup and OLED output. It has not had a long-duration stability test.
 
-DSP, 96 kHz, presets, product menus, and host-app control are not implemented yet. UART output has not been directly confirmed on the latest image.
+The `feature/peq` branch adds ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, and all-pass EQ bands, OLED/button editing, live Raw HID control, and app telemetry. Presets, 16-bit playback, and 96 kHz playback remain future work. Firmware diagnostics are sent through the USB CDC COM port; UART stdio is disabled.
+
+## Playback level
+
+The fixed -20 dB cut has been removed. Lower the host or amplifier volume before first playback. The stereo preamp starts at 0 dB after each reboot. Adjust it from -24 to +12 dB in 0.1 dB steps using the WebHID slider or press OK until PRE is selected and use UP/DOWN. Set -20 dB for the previous playback level.
+
+Core 1 ramps gain over 128 streamed frames before the filters. EQ bypass and Flat EQ preserve the preamp. The 0 dB button resets it. The graph estimates clipping risk from the combined response. Full-scale peaks can clip with positive gain. There is no automatic limiter.
 
 ## Build
 
@@ -25,4 +31,4 @@ The generated UF2 is firmware/build/pico_dac_stage3a.uf2.
 
 ## PEQ development
 
-Branch feature/peq adds a 10-band peaking EQ, OLED/button editor, and a 64-byte Raw HID control interface with Core 1 PEQ command processing. The interactive WebHID controller is `peq_controller.html`; run `py peq_controller.py` to serve it on localhost. CDC remains for debugging. Packet format and a browser smoke test are documented in `document/USB_HID_PROTOCOL.md`. Settings are currently RAM-only. The HID firmware has not been tested on hardware. The main branch remains the brief-tested UAC2 baseline.
+Branch feature/peq adds seven filter types, OLED/button editing, a 64-byte Raw HID control interface, and telemetry polling. Core 0 runs TinyUSB and control/UI work; Core 1 runs the I2S DMA path and per-sample DSP. Core 0 prepares both sample rates and publishes complete coefficient banks. Core 1 consumes them at DMA block boundaries. See [PEQ review](document/PEQ_REVIEW.md) for numerical results and board checks. The interactive WebHID controller is `peq_controller.html`; run `py peq_controller.py` to serve it on localhost. CDC carries firmware diagnostics. Packet format and a browser smoke test are documented in `document/USB_HID_PROTOCOL.md`. Settings are currently RAM-only. This updated core split has not been tested on hardware. See `document/ROADMAP.md` for remaining work. The main branch remains the brief-tested UAC2 baseline.

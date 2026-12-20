@@ -1,6 +1,6 @@
 # Pico DAC PEQ Raw HID protocol
 
-The `feature/peq` firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair.
+The `feature/peq` firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Firmware diagnostics are sent through the CDC-ACM COM port; UART stdio is disabled.
 
 Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. Unused bytes must be zero.
 
@@ -9,11 +9,13 @@ Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 
-GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in byte 3. SET_BAND uses byte 3 for band index, bytes 4–7 for unsigned little-endian frequency in Hz, bytes 8–9 for signed little-endian gain in centi-dB, bytes 10–11 for unsigned little-endian Q in milli-units, and byte 12 for enabled (0 or 1).
+GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in byte 3. SET_BAND uses byte 3 for band index, bytes 4–7 for unsigned little-endian frequency in Hz, bytes 8–9 for signed little-endian gain in centi-dB, bytes 10–11 for unsigned little-endian Q in milli-units, byte 12 for enabled (0 or 1), and byte 13 for filter type (`0` peaking, `1` low shelf, `2` high shelf, `3` low pass, `4` high pass, `5` band pass, `6` all pass). Existing band-enable and global-EQ-enable fields provide bypass, so command opcodes and packet layout stay unchanged. All types accept Q from 0.3 to 10. Older controllers used shelf slope S. Use the matching app. Frequency is 20 to 21608 Hz. Gain affects PK, LS and HS only.
+
+SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB (-240 to +120). GET_INFO byte 9 signals support with 1. GET_INFO bytes 10–11 and GET_STATUS bytes 12–13 report the requested gain in the same units. A successful SET returns status 0. Older builds leave byte 9 zero.
 
 ## Reply packets
 
@@ -24,13 +26,15 @@ GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in by
 | 2 | Echoed sequence number |
 | 3 | Status: `0` success, nonzero invalid/unsupported command |
 
-GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, and enabled at byte 13. SET commands return status only.
+GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, enabled at byte 13, and filter type at byte 14. GET_STATUS returns measured Core 0 foreground work percentage at byte 4, Core 1 DSP/audio work percentage at byte 5, and signed chip temperature in centi-degrees Celsius at bytes 6–7. GET_STATUS bytes 8 through 11 contain applied rate in Hz (uint32 little endian). SET replies acknowledge acceptance. GET_BAND reads the control copy.
 
-HID OUT reports are copied to a small Core 0 to Core 1 queue. Core 1 validates and applies PEQ changes; coefficients use two banks and Core 0 eases to the new coefficients over 128 audio frames without resetting filter state. Global bypass also fades over 128 frames. Replies return over the HID IN endpoint. CDC remains available for debug and rejects PEQ control commands.
+Core 0 owns TinyUSB, HID/CDC control parsing, buttons, OLED, and the app-facing status response. Core 0 prepares both rate banks. Core 1 consumes snapshots at DMA boundaries. See [PEQ review](PEQ_REVIEW.md).
+
+CDC carries firmware diagnostics and rejects PEQ control commands. Open the CDC COM port at any baud rate; USB CDC does not use the selected baud rate for its USB data rate.
 
 ## Controller app
 
-The interactive controller is `peq_controller.html`. It displays each filter curve and the combined response; drag a numbered graph node to change that band's frequency and gain. Use the mouse wheel over a node to change Q. Sliders and numeric fields edit the same band values. Updates appear in the graph immediately and are coalesced into live HID reports. `peq_controller.py` is a dependency-free local HTTP launcher for the page:
+The interactive controller is `peq_controller.html`. It displays each filter curve and the combined response; drag a numbered graph node to change that band's frequency and gain. Use the mouse wheel over a node to change Q. Sliders, type selectors, and numeric fields edit the same band values. Device telemetry is polled every 2.5 seconds. Updates appear in the graph immediately and are coalesced into live HID reports. `peq_controller.py` is a dependency-free local HTTP launcher for the page:
 
 ```powershell
 py peq_controller.py
@@ -51,7 +55,7 @@ const [dac] = await navigator.hid.requestDevice({
 await dac.open();
 dac.addEventListener("inputreport", event => {
   const data = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
-  console.log("HID reply", event.reportId, data.byteLength, [...data.slice(0, 14)]);
+  console.log("HID reply", event.reportId, data.byteLength, [...data.slice(0, 15)]);
 });
 const request = new Uint8Array(64);
 request[0] = 1; // protocol version
@@ -60,6 +64,6 @@ request[2] = 7; // sequence
 await dac.sendReport(0, request);
 ```
 
-The reply should report `reportId` 0, length 64, opcode `0x81`, sequence 7, success status 0, EQ state, and sample rate. Test GET_BAND by setting `request[1] = 2` and `request[3] = 0`, then sending another 64-byte report. A SET_BAND test can be verified by issuing SET_BAND and then GET_BAND for that index.
+The reply should report `reportId` 0, length 64, opcode `0x81`, sequence 7, success status 0, EQ state, and sample rate. Test GET_BAND by setting `request[1] = 2` and `request[3] = 0`, then sending another 64-byte report. A SET_BAND test can be verified by issuing SET_BAND and then GET_BAND for that index. GET_STATUS uses opcode `0x05`; it returns Core 0 and Core 1 work percentages and signed temperature in centi-degrees Celsius.
 
 WebHID is supported in desktop Chromium browsers. Current Android support is narrower: Chrome 158 requires Android 17/API 37 or later; older Android devices will need a native HID app or another transport. See [Chrome's WebHID Android release note](https://chromeenterprise.google/resources/release-notes/?featId=5183481574850560&ver=158) and [MDN WebHID compatibility notes](https://developer.mozilla.org/en-US/docs/Web/API/WebHID_API).
