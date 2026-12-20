@@ -10,6 +10,10 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 ## PEQ and DSP work
 
+- Headphone crossfeed on `feature/headphone-crossfeed` uses a 700 Hz one-pole low-pass on the stereo difference after PEQ. Core 1 subtracts twice the mix times the filtered side from the side signal before applying width. It leaves mid unchanged. The 0–30% control ramps over 128 frames and starts at zero. Clear history on stream start, rate change and completed fade to off.
+- Host tests in `firmware/tests/crossfeed.c` verified both rates and EQ bypass states. At 30% with original width the opposite channel measured 29.7% amplitude at 100 Hz and about 2.8% at 8 kHz. Chrome passed simulated HID readback, rapid updates, reset and legacy controls.
+- **Crossfeed working · 2026-12-21** — The user confirmed an audible difference on the DAC during the headphone listening test. CPU load appeared similar with crossfeed enabled. The exact processing cost has not been measured.
+
 - The user reported that stereo width passed a listening test. With EQ bypassed and width at 150%, the reported CPU reading was about 7–8%. With PEQ enabled at the same width, the user observed a maximum of 26%. These are app readings. Compare 100% versus 150% at the same rate and EQ state before estimating width overhead.
 - The user confirmed that bypass explained the flat red curve. Show an EQ BYPASSED label, dim the individual curves, keep the combined line at the preamp level during bypass and sync the app checkbox after OLED BACK toggles EQ.
 

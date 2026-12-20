@@ -246,6 +246,7 @@ static void dma_irq_handler(void)
 
             if (stream_state == I2S_TONE_STATE_PREFILL &&
                 ring_fill >= AUDIO_RING_PREFILL_FRAMES) {
+                peq_reset_crossfeed_history();
                 stream_state = I2S_TONE_STATE_RUN;
             }
 

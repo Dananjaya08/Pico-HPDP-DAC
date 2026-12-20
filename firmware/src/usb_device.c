@@ -771,6 +771,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[10], (uint16_t)peq_get_preamp());
         out[12] = 1u; /* Stereo width supported */
         out[13] = peq_get_width();
+        out[14] = 30u; /* Maximum supported crossfeed percentage */
+        out[15] = peq_get_crossfeed();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -816,6 +818,9 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
         return;
     }
+    case 0x08u: /* SET_CROSSFEED */
+        if (peq_set_crossfeed(in[3])) out[3] = 0u;
+        return;
     case 0x07u: /* SET_WIDTH */
         if (peq_set_width(in[3])) out[3] = 0u;
         return;

@@ -9,7 +9,7 @@ Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 
@@ -18,6 +18,8 @@ GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in by
 SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB (-240 to +120). GET_INFO byte 9 signals support with 1. GET_INFO bytes 10–11 and GET_STATUS bytes 12–13 report the requested gain in the same units. A successful SET returns status 0. Older builds leave byte 9 zero.
 
 SET_WIDTH takes an unsigned integer percentage at byte 3 (0 to 150). Values above 150 return status 1 without changing the target. GET_INFO byte 12 is 1 when supported and byte 13 reports the requested percentage. Older firmware returns zero for the capability flag. The controller disables width in that case. The 64-byte transport and existing fields are unchanged.
+
+SET_CROSSFEED takes a whole percentage in byte 3. Zero disables it. Values above 30 return status 1 and preserve the current setting. GET_INFO byte 14 reports the maximum (30, or zero on older firmware) and byte 15 reports the requested percentage. Use the same 64-byte reports on EP2.
 
 ## Reply packets
 

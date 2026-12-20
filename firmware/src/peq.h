@@ -34,6 +34,11 @@ uint32_t peq_get_sample_rate(void);
 int16_t peq_get_preamp(void);
 bool peq_set_preamp(int16_t tenths_db);
 
+// 0..30% opposite-channel contribution at DC. Zero disables crossfeed.
+uint8_t peq_get_crossfeed(void);
+bool peq_set_crossfeed(uint8_t percent);
+void peq_reset_crossfeed_history(void);
+
 // Stereo width is independent of EQ bypass. 100% is transparent.
 uint8_t peq_get_width(void);
 bool peq_set_width(uint8_t percent);

@@ -56,6 +56,21 @@ static unsigned gain_remaining;
 static atomic_uint requested_width;
 static float width_now, width_target, width_step;
 static unsigned width_remaining;
+static atomic_uint requested_crossfeed;
+static float feed_now, feed_target, feed_step, feed_alpha, side_low;
+static unsigned feed_remaining;
+
+// 1 - exp(-2*pi*700/fs), prepared for the two supported USB rates.
+static void crossfeed_rate(uint32_t rate)
+{
+    feed_alpha = rate == 44100u ? 0.094921049f : 0.087557114f;
+    peq_reset_crossfeed_history();
+}
+
+void peq_reset_crossfeed_history(void)
+{
+    side_low = 0.0f;
+}
 static bool block_enabled;
 static uint32_t transition_frames_left;
 static float eq_wet_mix;
@@ -154,6 +169,10 @@ void peq_init(uint32_t sample_rate_hz)
     preamp_tenths = 0;
     requested_gain = gain_now = gain_target = 1.0f;
     gain_remaining = 0;
+    requested_crossfeed = 0u;
+    feed_now = feed_target = 0.0f;
+    feed_remaining = 0;
+    crossfeed_rate(sample_rate_hz);
     requested_width = 100u;
     width_now = width_target = 1.0f;
     width_remaining = 0;
@@ -182,6 +201,7 @@ void peq_set_sample_rate(uint32_t sample_rate_hz)
 
     current_sample_rate_hz = sample_rate_hz;
     reset_filter_states();
+    crossfeed_rate(sample_rate_hz);
     reset_for_rate = true;
 }
 
@@ -196,6 +216,12 @@ void peq_publish_core0(void)
 void peq_begin_block(void)
 {
     block_enabled = eq_enabled;
+    const float feed = (float)peq_get_crossfeed() * 0.01f;
+    if (feed != feed_target) {
+        feed_target = feed;
+        feed_remaining = PEQ_TRANSITION_FRAMES;
+        feed_step = (feed_target - feed_now) / PEQ_TRANSITION_FRAMES;
+    }
     const float width = (float)atomic_load_explicit(&requested_width, memory_order_relaxed) / 100.0f;
     if (width != width_target) {
         width_target = width;
@@ -237,6 +263,18 @@ bool peq_set_preamp(int16_t tenths_db)
     preamp_tenths = tenths_db;
     atomic_store_explicit(&requested_gain, powf(10.0f, tenths_db / 200.0f),
                           memory_order_relaxed);
+    return true;
+}
+
+uint8_t peq_get_crossfeed(void)
+{
+    return (uint8_t)atomic_load_explicit(&requested_crossfeed, memory_order_relaxed);
+}
+
+bool peq_set_crossfeed(uint8_t percent)
+{
+    if (percent > 30u) return false;
+    atomic_store_explicit(&requested_crossfeed, percent, memory_order_relaxed);
     return true;
 }
 
@@ -308,10 +346,22 @@ static inline void output_frame(float l, float r, int32_t *left, int32_t *right)
         width_now += width_step;
         if (--width_remaining == 0u) width_now = width_target;
     }
-    // Preserve the exact original samples at unity, including hard-panned audio.
-    if (width_now != 1.0f) {
+    if (feed_remaining) {
+        feed_now += feed_step;
+        if (--feed_remaining == 0u) {
+            feed_now = feed_target;
+            if (feed_now == 0.0f) peq_reset_crossfeed_history();
+        }
+    }
+    // The opposite-channel low-pass mix leaves the mid signal unchanged.
+    if (width_now != 1.0f || feed_now != 0.0f) {
         const float mid = 0.5f * (l + r);
-        const float side = 0.5f * (l - r) * width_now;
+        float side = 0.5f * (l - r);
+        if (feed_now != 0.0f) {
+            side_low += feed_alpha * (side - side_low);
+            side -= 2.0f * feed_now * side_low;
+        }
+        side *= width_now;
         l = mid + side;
         r = mid - side;
     }

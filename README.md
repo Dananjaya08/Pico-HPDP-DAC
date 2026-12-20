@@ -7,10 +7,11 @@ Firmware for the Waveshare RP2350-Plus 16 MB, PCM5102A, OLED, and four-button US
 1. Plug in the DAC, select it as your sound output and start at low volume.
 2. In the project folder run `py peq_controller.py` or `python peq_controller.py`. Leave the terminal open. Open [the controller](http://127.0.0.1:8765/peq_controller.html) in Chrome or Edge if needed.
 3. After updating the firmware or app, press **Ctrl+F5**. Click **Connect HID**, select **Pico DAC USB audio development**, and wait for the ten bands to load. The COM port is only for diagnostics.
-4. Play a stereo track. Set **Preamp** to -4 dB for a flat EQ width test. Move **Stereo width** to 115% and compare with **Original stereo** at 100%. At 0% both channels play their average. A disabled slider after connecting means the firmware lacks width support.
+4. Play a stereo track. Set **Preamp** to -4 dB for a flat EQ width test. Move **Stereo width** to 115% and compare with **Reset width** at 100%. At 0% both channels play their average. A disabled slider after connecting means the firmware lacks width support.
 5. Drag a numbered graph point horizontally for frequency and vertically for gain. Scroll over it for Q. The band cards allow precise values. Try **Peak** first. Low-pass and high-pass affect the entire track and can make it very quiet.
 6. Watch the clipping warning and reduce preamp when boosting. The graph shows EQ and preamp. The warning also accounts for the maximum extra gain from widening. It cannot detect actual clipped samples.
-7. Changes apply live. **EQ enabled** and **Flat EQ** leave preamp and width alone. Use **Original stereo** and **0 dB** to reset those separately. Disconnecting keeps settings until reboot.
+7. With headphones, set width to 100% and play a recording with a guitar or drums far to one side. Try **Headphone crossfeed** at 15%, then compare with **Crossfeed off**. The opposite ear should hear a little of the low frequencies. Centered vocals should stay centered. Width at 0% already gives mono.
+8. Changes apply live. **EQ enabled** and **Flat EQ** leave preamp, width and crossfeed alone. Use **0 dB**, **Reset width** and **Crossfeed off** to reset them separately. Disconnecting keeps settings until reboot. Crossfeed defaults to off and is disabled in the app on older firmware.
 
 ## Baseline
 
