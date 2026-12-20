@@ -29,6 +29,8 @@ void usb_device_cdc_task(void);
 void usb_device_logf(const char *format, ...);
 void usb_device_hid_init(void);
 void usb_device_hid_task(void);
+bool usb_device_volume_step(bool up);
+bool usb_device_streaming(void);
 void usb_audio_feedback_set_rate(uint32_t sample_rate_hz);
 usb_audio_stats_t usb_audio_take_stats(void);
 usb_cdc_stats_t usb_device_cdc_stats(void);

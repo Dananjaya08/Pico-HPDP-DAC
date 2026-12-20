@@ -1,6 +1,6 @@
 # Pico DAC PEQ Raw HID protocol
 
-The `feature/peq` firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Firmware diagnostics are sent through the CDC-ACM COM port; UART stdio is disabled.
+The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Firmware diagnostics are sent through the CDC-ACM COM port; UART stdio is disabled.
 
 Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. Unused bytes must be zero.
 
@@ -26,7 +26,15 @@ SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB 
 | 2 | Echoed sequence number |
 | 3 | Status: `0` success, nonzero invalid/unsupported command |
 
-GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, enabled at byte 13, and filter type at byte 14. GET_STATUS returns measured Core 0 foreground work percentage at byte 4, Core 1 DSP/audio work percentage at byte 5, and signed chip temperature in centi-degrees Celsius at bytes 6–7. GET_STATUS bytes 8 through 11 contain applied rate in Hz (uint32 little endian). SET replies acknowledge acceptance. GET_BAND reads the control copy.
+GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, enabled at byte 13, and filter type at byte 14. GET_STATUS returns estimated Core 0 time outside interrupt sleep as a percentage at byte 4, Core 1 DSP/audio work percentage at byte 5, and signed chip temperature in centi-degrees Celsius at bytes 6–7. GET_STATUS bytes 8 through 11 contain applied rate in Hz (uint32 little endian). SET replies acknowledge acceptance. GET_BAND reads the control copy.
+
+## Host volume and controller selection
+
+If the first GET_INFO fails with `NotAllowedError: Failed to write the report` after an upgrade, press **Ctrl+F5** in the controller tab and reconnect. This resolved the reported Windows failure. Both HID interfaces share the same VID/PID and product name. An older controller can select the input-only interface. The original log did not identify the selected interface.
+
+Host volume uses a separate Consumer Control interface (interface 5, EP5 IN, 2 bytes every 4 ms when queued). A tap sends E9 00 for up or EA 00 for down followed by 00 00 to release the key. The controller filters for vendor usage page 0xFF00 to select the original PEQ interface.
+
+On hardware, start with the host volume low. Tap DOWN and UP on the home screen and verify a single step per tap. Check that editing a band leaves host volume unchanged. Verify simultaneous WebHID edits, CDC logging and audio playback. Watch the logs for underruns, overruns and stalls.
 
 Core 0 owns TinyUSB, HID/CDC control parsing, buttons, OLED, and the app-facing status response. Core 0 prepares both rate banks. Core 1 consumes snapshots at DMA boundaries. See [PEQ review](PEQ_REVIEW.md).
 

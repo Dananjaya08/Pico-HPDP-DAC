@@ -2,6 +2,12 @@
 
 This roadmap records the user's current priorities. Items below are planned unless marked implemented; it does not claim they are already in firmware.
 
+## Hardware check on 2026-12-20
+
+- The user confirmed the OLED and host volume build worked on Windows after refreshing the WebHID page. Home screen controls and PEQ editing are documented in the [README](../README.md).
+- Windows detected both HID interfaces and the CDC port. The compiled UF2 descriptor check confirmed EP2 IN/OUT for PEQ and EP5 IN for volume.
+- Earlier idle logs showed about 0.55% Core 0 activity with no USB audio stream. Repeat with music playing, live PEQ edits and button input. Check for audio gaps, underruns, overruns and I2S stalls. Android host volume behavior remains unverified.
+
 ## PEQ and DSP work
 
 - Implemented: ten-band PEQ supports peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, and all-pass filters with live HID control and OLED/button editing. All seven types use Q from 0.3 to 10. Band/global enable controls provide bypass.

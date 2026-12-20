@@ -9,6 +9,7 @@ enum {
     ITF_NUM_CDC,
     ITF_NUM_CDC_DATA,
     ITF_NUM_HID,
+    ITF_NUM_CONSUMER,
     ITF_NUM_TOTAL,
 };
 

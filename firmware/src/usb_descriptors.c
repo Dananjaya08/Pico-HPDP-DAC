@@ -5,7 +5,7 @@
 #include "usb_ids.h"
 
 #define USB_CONFIG_TOTAL_LEN \
-    (TUD_CONFIG_DESC_LEN + UAC2_PLAYBACK_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_INOUT_DESC_LEN)
+    (TUD_CONFIG_DESC_LEN + UAC2_PLAYBACK_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_INOUT_DESC_LEN + TUD_HID_DESC_LEN)
 
 enum {
     STRING_INDEX_LANGUAGE = 0,
@@ -31,6 +31,10 @@ static uint8_t const hid_report_descriptor[] = {
     0xC0                    /* End Collection */
 };
 
+static uint8_t const consumer_report_descriptor[] = {
+    TUD_HID_REPORT_DESC_CONSUMER()
+};
+
 static tusb_desc_device_t const device_descriptor = {
     .bLength = sizeof(tusb_desc_device_t),
     .bDescriptorType = TUSB_DESC_DEVICE,
@@ -41,7 +45,7 @@ static tusb_desc_device_t const device_descriptor = {
     .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor = USB_VID_DEV,
     .idProduct = USB_PID_DEV,
-    .bcdDevice = 0x0100,
+    .bcdDevice = 0x0101,
     .iManufacturer = STRING_INDEX_MANUFACTURER,
     .iProduct = STRING_INDEX_PRODUCT,
     .iSerialNumber = STRING_INDEX_SERIAL,
@@ -74,6 +78,9 @@ static uint8_t const configuration_descriptor[] = {
         0x82,
         64,
         1),
+    TUD_HID_DESCRIPTOR(
+        ITF_NUM_CONSUMER, 0, HID_ITF_PROTOCOL_NONE,
+        sizeof(consumer_report_descriptor), 0x85, 2, 4),
 };
 
 _Static_assert(
@@ -132,5 +139,6 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
 {
-    return instance == 0u ? hid_report_descriptor : NULL;
+    if (instance == 0u) return hid_report_descriptor;
+    return instance == 1u ? consumer_report_descriptor : NULL;
 }

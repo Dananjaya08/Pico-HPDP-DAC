@@ -1,10 +1,12 @@
 ﻿#include "oled_ui.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "buttons.h"
 #include "oled.h"
 #include "peq.h"
+#include "usb_device.h"
 
 typedef enum {
     EDIT_BAND = 0,
@@ -84,99 +86,132 @@ static void adjust_selected(int direction)
     dirty = true;
 }
 
-static void handle_button_events(uint8_t events)
+static bool editing;
+static const char *notice;
+static uint64_t notice_until;
+
+static void handle_button_events(uint64_t now_us, uint8_t events)
 {
-    if ((events & (uint8_t)(1u << BTN_UP)) != 0u) {
-        adjust_selected(1);
+    const bool up = (events & (1u << BTN_UP)) != 0;
+    const bool down = (events & (1u << BTN_DOWN)) != 0;
+    if (events & (1u << BTN_BACK)) {
+        if (editing) editing = false;
+        else peq_set_enabled(!peq_get_enabled());
+        notice = NULL;
+    } else if (events & (1u << BTN_OK)) {
+        edit_field = editing ? (edit_field_t)((edit_field + 1u) % EDIT_FIELD_COUNT)
+                             : EDIT_BAND;
+        peq_band_t band;
+        if (edit_field == EDIT_GAIN && peq_get_band(selected_band, &band) &&
+            band.type > PEQ_FILTER_HIGH_SHELF) edit_field = EDIT_Q;
+        editing = true;
+        notice = NULL;
+    } else if (up != down) {
+        if (editing) {
+            adjust_selected(up ? 1 : -1);
+        } else {
+            notice = usb_device_volume_step(up) ? (up ? "HOST VOL +" : "HOST VOL -")
+                                                : "USB BUSY";
+            notice_until = now_us + 750000u;
+        }
     }
-    if ((events & (uint8_t)(1u << BTN_DOWN)) != 0u) {
-        adjust_selected(-1);
-    }
-    if ((events & (uint8_t)(1u << BTN_OK)) != 0u) {
-        edit_field = (edit_field_t)((edit_field + 1u) % EDIT_FIELD_COUNT);
-        dirty = true;
-    }
-    if ((events & (uint8_t)(1u << BTN_BACK)) != 0u) {
-        peq_set_enabled(!peq_get_enabled());
-        dirty = true;
-    }
+    dirty = true;
 }
 
-static const char *edit_field_name(void)
+static void draw_preamp(int x, int y, bool highlight)
 {
-    static const char *const names[EDIT_FIELD_COUNT] = {
-        "BAND", "TYPE", "FREQ", "GAIN", "Q", "ENABLE", "PRE"
-    };
-    return names[edit_field];
-}
-
-static void render(void)
-{
-    peq_band_t band;
-    if (!peq_get_band(selected_band, &band)) {
-        return;
-    }
-
-    const int gain_tenths = (int)(band.gain_db * 10.0f +
-                                  (band.gain_db >= 0.0f ? 0.5f : -0.5f));
-    const unsigned abs_gain_tenths =
-        (unsigned)(gain_tenths < 0 ? -gain_tenths : gain_tenths);
-    const unsigned frequency_hz = (unsigned)(band.frequency_hz + 0.5f);
-    const unsigned q_tenths = (unsigned)(band.q * 10.0f + 0.5f);
-    static const char *const type_names[] = {
-        "PK", "LS", "HS", "LP", "HP", "BP", "AP"
-    };
-    char line[24];
-
-    oled_clear();
-
-    snprintf(line, sizeof(line), "PEQ:%s B:%02u/10",
-             peq_get_enabled() ? "ON" : "BYP", (unsigned)(selected_band + 1u));
-    oled_draw_text(0, 2, line, 1u, false);
-
+    char line[18];
     const int pre = peq_get_preamp();
-    const int magnitude = pre < 0 ? -pre : pre;
-    snprintf(line, sizeof(line), "%s PRE:%c%d.%ddB", edit_field_name(),
-             pre < 0 ? '-' : '+', magnitude / 10, magnitude % 10);
-    oled_draw_text(0, 15, line, 1u, false);
+    const int mag = pre < 0 ? -pre : pre;
+    snprintf(line, sizeof(line), "PRE %c%d.%d dB", pre < 0 ? '-' : '+', mag / 10, mag % 10);
+    oled_draw_text(x, y, line, 1, highlight);
+}
 
-    snprintf(line, sizeof(line), "T:%s F:%uHz", type_names[band.type], frequency_hz);
-    oled_draw_text(0, 28, line, 1u, false);
+static void draw_home(bool streaming, uint32_t rate)
+{
+    oled_draw_text(2, 1, streaming ? "USB STREAM" : "USB IDLE", 1, false);
+    oled_draw_text(86, 1, "24 BIT", 1, true);
+    oled_fill_rect(0, 11, 128, 1, true);
 
-    snprintf(line, sizeof(line), "G:%c%u.%u Q:%u.%u %s",
-             gain_tenths < 0 ? '-' : '+', abs_gain_tenths / 10u,
-             abs_gain_tenths % 10u, q_tenths / 10u, q_tenths % 10u,
-             band.enabled ? "ON" : "OFF");
-    oled_draw_text(0, 41, line, 1u, false);
-    oled_draw_text(0, 54, "OK=FIELD BACK=BYP", 1u, false);
+    char label[16];
+    if (!notice) {
+        snprintf(label, sizeof(label), "%u.%u kHz", (unsigned)(rate / 1000u),
+                 (unsigned)(rate / 100u % 10u));
+    }
+    const char *title = notice ? notice : label;
+    const int x = 64 - (int)strlen(title) * 6;
+    oled_draw_text(x, 17, title, 2, false);
+    oled_draw_text(2, 38, peq_get_enabled() ? "PEQ ON" : "BYPASS", 1, true);
+    draw_preamp(49, 38, false);
+    oled_fill_rect(0, 49, 128, 1, true);
+    oled_draw_text(1, 54, "+/- VOL OK EQ BK BYP", 1, false);
+}
+
+static void draw_editor(const peq_band_t *band)
+{
+    static const char *const types[] = {"PK", "LS", "HS", "LP", "HP", "BP", "AP"};
+    char line[18];
+    snprintf(line, sizeof(line), "BAND %02u", (unsigned)selected_band + 1u);
+    oled_draw_text(1, 1, line, 1, edit_field == EDIT_BAND);
+    oled_draw_text(54, 1, band->enabled ? " ON " : "OFF ", 1, edit_field == EDIT_ENABLE);
+    oled_draw_text(91, 1, peq_get_enabled() ? "ACTIVE" : "BYPASS", 1, false);
+    oled_fill_rect(0, 11, 128, 1, true);
+    oled_draw_text(1, 15, types[band->type], 2, edit_field == EDIT_TYPE);
+    snprintf(line, sizeof(line), "%u Hz", (unsigned)(band->frequency_hz + 0.5f));
+    oled_draw_text(45, 19, line, 1, edit_field == EDIT_FREQUENCY);
+    const int gain = (int)(band->gain_db * 10 + (band->gain_db < 0 ? -0.5f : 0.5f));
+    const int mag = gain < 0 ? -gain : gain;
+    snprintf(line, sizeof(line), "%c%d.%d dB", gain < 0 ? '-' : '+', mag / 10, mag % 10);
+    oled_draw_text(1, 32, band->type <= PEQ_FILTER_HIGH_SHELF ? line : "GAIN N/A",
+                   1, edit_field == EDIT_GAIN);
+    const unsigned q = (unsigned)(band->q * 100 + 0.5f);
+    snprintf(line, sizeof(line), "Q %u.%02u", q / 100, q % 100);
+    oled_draw_text(72, 32, line, 1, edit_field == EDIT_Q);
+    draw_preamp(1, 43, edit_field == EDIT_PREAMP);
+    oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
 }
 
 void oled_ui_init(void)
 {
     selected_band = 0u;
-    edit_field = EDIT_GAIN;
+    edit_field = EDIT_BAND;
+    editing = false;
+    notice = NULL;
     dirty = true;
     last_render_us = 0u;
 }
 
-void oled_ui_update(uint64_t now_us, uint8_t button_press_events)
+void oled_ui_update(uint64_t now_us, uint8_t events)
 {
-    static int16_t displayed_preamp;
-    handle_button_events(button_press_events);
-    if (displayed_preamp != peq_get_preamp()) {
-        displayed_preamp = peq_get_preamp();
+    if (events) handle_button_events(now_us, events);
+    if (!oled_is_present() || now_us - last_render_us < OLED_UI_MIN_INTERVAL_US) return;
+    last_render_us = now_us;
+    if (notice && now_us >= notice_until) {
+        notice = NULL;
         dirty = true;
     }
 
-    if (!oled_is_present() || !dirty) {
-        return;
-    }
-    if (last_render_us != 0u &&
-        (now_us - last_render_us) < OLED_UI_MIN_INTERVAL_US) {
-        return;
-    }
+    // Pick up live app edits without redrawing unchanged screens.
+    static int16_t pre;
+    static bool enabled, streaming;
+    static uint32_t rate;
+    static peq_band_t previous;
+    peq_band_t band;
+    if (!peq_get_band(selected_band, &band)) return;
+    if (pre != peq_get_preamp() || enabled != peq_get_enabled() ||
+        streaming != usb_device_streaming() || rate != peq_get_sample_rate() ||
+        (editing && (previous.type != band.type || previous.enabled != band.enabled ||
+                     previous.frequency_hz != band.frequency_hz ||
+                     previous.gain_db != band.gain_db || previous.q != band.q))) dirty = true;
+    if (!dirty) return;
 
-    render();
+    previous = band;
+    pre = peq_get_preamp();
+    enabled = peq_get_enabled();
+    streaming = usb_device_streaming();
+    rate = peq_get_sample_rate();
+    oled_clear();
+    if (editing) draw_editor(&band);
+    else draw_home(streaming, rate);
     dirty = false;
-    last_render_us = now_us;
 }

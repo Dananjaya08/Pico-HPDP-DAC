@@ -78,7 +78,7 @@ Reported serial settings: 115200 baud, 8 data bits, no parity, 1 stop bit (11520
 
 ## USB control concept
 
-UAC2 playback, 64-byte Raw HID control and CDC diagnostics share one USB connection. See [the packet layout](USB_HID_PROTOCOL.md).
+UAC2 playback, 64-byte Raw HID PEQ control, HID Consumer Control volume keys and CDC diagnostics share one USB connection. See [the packet layout](USB_HID_PROTOCOL.md).
 
 The selected UAC mode should be stored persistently. Changing modes will normally require stopping the stream and USB re-enumeration so the host sees the selected audio descriptors.
 

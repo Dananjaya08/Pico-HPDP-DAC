@@ -83,6 +83,21 @@ static void hid_u32_put(uint8_t *p, uint32_t v)
 
 static uint8_t audio_rx_packet[CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX];
 static volatile bool audio_stream_is_active;
+static bool volume_release_pending;
+
+bool usb_device_streaming(void)
+{
+    return audio_stream_is_active;
+}
+
+bool usb_device_volume_step(bool up)
+{
+    if (volume_release_pending || !tud_hid_n_ready(1u)) return false;
+    const uint16_t usage = up ? HID_USAGE_CONSUMER_VOLUME_INCREMENT
+                              : HID_USAGE_CONSUMER_VOLUME_DECREMENT;
+    volume_release_pending = tud_hid_n_report(1u, 0u, &usage, sizeof(usage));
+    return volume_release_pending;
+}
 static volatile uint64_t usb_rx_bytes_total;
 static volatile uint64_t usb_frames_total;
 static volatile uint32_t usb_unexpected_pkt_sizes;
@@ -513,6 +528,7 @@ void tud_mount_cb(void)
     set_audio_stream_active(false);
     audio_ring_request_flush();
     reset_audio_feedback_controller(i2s_tone_requested_rate_hz());
+    volume_release_pending = false;
     usb_device_logf("USB mount\r\n");
 }
 
@@ -721,6 +737,11 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
                                hid_report_type_t report_type,
                                uint8_t *buffer, uint16_t reqlen)
 {
+    if (instance == 1u && report_id == 0u && buffer &&
+        report_type == HID_REPORT_TYPE_INPUT && reqlen >= 2u) {
+        hid_u16_put(buffer, 0u);
+        return 2u;
+    }
     if (instance != 0u || report_id != 0u || buffer == NULL ||
         report_type != HID_REPORT_TYPE_INPUT || reqlen < PEQ_HID_REPORT_BYTES) {
         return 0u;
@@ -803,6 +824,13 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
 
 void usb_device_hid_task(void)
 {
+    // Always release a media key, even if the UI changes screens.
+    if (volume_release_pending && tud_hid_n_ready(1u)) {
+        const uint16_t release = 0u;
+        if (tud_hid_n_report(1u, 0u, &release, sizeof(release))) {
+            volume_release_pending = false;
+        }
+    }
     hid_packet_t command;
     hid_packet_t reply;
     if (hid_queue_pop(hid_commands, &hid_command_head,
