@@ -5,7 +5,7 @@
 #include "usb_ids.h"
 
 #define USB_CONFIG_TOTAL_LEN \
-    (TUD_CONFIG_DESC_LEN + UAC2_PLAYBACK_DESC_LEN + TUD_CDC_DESC_LEN)
+    (TUD_CONFIG_DESC_LEN + UAC2_PLAYBACK_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_INOUT_DESC_LEN)
 
 enum {
     STRING_INDEX_LANGUAGE = 0,
@@ -13,6 +13,22 @@ enum {
     STRING_INDEX_PRODUCT,
     STRING_INDEX_SERIAL,
     STRING_INDEX_CDC,
+    STRING_INDEX_HID,
+};
+
+static uint8_t const hid_report_descriptor[] = {
+    0x06, 0x00, 0xFF,       /* Usage Page (Vendor 0xFF00) */
+    0x09, 0x01,             /* Usage (1) */
+    0xA1, 0x01,             /* Collection (Application) */
+    0x15, 0x00,             /* Logical Minimum (0) */
+    0x26, 0xFF, 0x00,       /* Logical Maximum (255) */
+    0x75, 0x08,             /* Report Size (8 bits) */
+    0x95, 0x40,             /* Report Count (64 bytes) */
+    0x09, 0x02,
+    0x81, 0x02,             /* Input (Data, Variable, Absolute) */
+    0x09, 0x03,
+    0x91, 0x02,             /* Output (Data, Variable, Absolute) */
+    0xC0                    /* End Collection */
 };
 
 static tusb_desc_device_t const device_descriptor = {
@@ -44,11 +60,20 @@ static uint8_t const configuration_descriptor[] = {
     TUD_CDC_DESCRIPTOR(
         ITF_NUM_CDC,
         STRING_INDEX_CDC,
-        0x82,
-        8,
-        0x03,
         0x83,
+        8,
+        0x04,
+        0x84,
         64),
+    TUD_HID_INOUT_DESCRIPTOR(
+        ITF_NUM_HID,
+        STRING_INDEX_HID,
+        HID_ITF_PROTOCOL_NONE,
+        sizeof(hid_report_descriptor),
+        0x02,
+        0x82,
+        64,
+        1),
 };
 
 _Static_assert(
@@ -61,6 +86,7 @@ static char const * const string_descriptors[] = {
     "Pico DAC USB audio development",
     "PICO-DAC-LOCAL",
     "Pico DAC CDC",
+    "Pico DAC PEQ HID",
 };
 
 static uint16_t string_descriptor_buffer[32];
@@ -102,4 +128,9 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
     string_descriptor_buffer[0] =
         (uint16_t)((TUSB_DESC_STRING << 8) | (2 * char_count + 2));
     return string_descriptor_buffer;
+}
+
+uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance)
+{
+    return instance == 0u ? hid_report_descriptor : NULL;
 }

@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "hardware/clocks.h"
+#include "pico/multicore.h"
 #include "pico/stdlib.h"
 #include "tusb.h"
 #include "usb_device.h"
@@ -24,6 +25,7 @@
 int main(void)
 {
     stdio_init_all();
+    usb_device_hid_init();
 
     gpio_init(INDICATOR_GPIO);
     gpio_set_dir(INDICATOR_GPIO, GPIO_OUT);
@@ -41,6 +43,7 @@ int main(void)
     }
 
     peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
+    multicore_launch_core1(usb_device_core1_task);
     const bool i2s_started = i2s_tone_init();
     if (i2s_started) {
         printf("Pico DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
@@ -67,6 +70,7 @@ int main(void)
     while (true) {
         tud_task();
         usb_device_cdc_task();
+        usb_device_hid_task();
         if (i2s_started) {
             i2s_tone_poll();
             const uint32_t applied_rate_hz = i2s_tone_sample_rate_hz();

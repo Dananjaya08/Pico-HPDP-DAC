@@ -134,13 +134,14 @@ The current uncommitted feature branch adds a ten-band RBJ peaking-biquad engine
 
 The EQ is inserted in the USB-to-I2S DMA path after the existing output attenuation/fade. Coefficients are recalculated when the active sample rate changes. EQ settings currently exist only in RAM; presets and flash persistence are not implemented.
 
-CDC now accepts newline-delimited JSON commands for state readback, global enable/bypass, and band updates. Replies are queued and sent incrementally from the main loop so a slow CDC reader cannot block UI servicing. The CDC drain uses TinyUSB CDC instance 0; the USB descriptor's CDC interface number is 2 and is not a CDC instance index. `peq_controller.py` is a lightweight Tkinter interface for all ten bands, with a response graph and live updates over the CDC COM port. Its setup and protocol are documented in `document/CDC_PEQ_PROTOCOL.md`.
+Raw HID now carries the live PEQ protocol in fixed 64-byte reports on EP2 IN/OUT. Core 0 queues commands to Core 1; Core 1 applies edits and publishes double-buffered biquad coefficients. Core 0 crossfades coefficient and bypass changes over 128 audio frames. CDC remains on remapped endpoints for debug and rejects PEQ commands. `peq_controller.html` is the WebHID app and `peq_controller.py` launches it from localhost. The packet format and browser smoke test are documented in `document/USB_HID_PROTOCOL.md`.
 
 This feature branch compiled successfully but has not been flashed. The only hardware-tested image remains the baseline commit on main.
 
-## PEQ feature build result
+## Current Raw HID feature build result
 
 - Branch: feature/peq, based on baseline commit d1a84ae.
 - CMake configure and Ninja compile/link completed for the Waveshare RP2350-Plus 16 MB target using Pico SDK 2.3.1 and GCC 15.2.1.
-- The PEQ-only image before CDC changes produced UF2 firmware/build/pico_dac_stage3a.uf2 (108,032 bytes) and ELF firmware/build/pico_dac_stage3a.elf (928,488 bytes).
-- The CDC protocol and non-blocking reply queue, including the CDC instance-index correction, compiled successfully with the installed Pico SDK 2.3.1 toolchain. The current UF2 is 147,456 bytes. It has not been flashed; live app-to-device behavior remains unverified.
+- The HID descriptor, Core 0 to Core 1 command handoff, double-buffered coefficient updates, and WebHID controller compiled successfully with Pico SDK 2.3.1.
+- Current UF2: firmware/build/pico_dac_stage3a.uf2 (115,712 bytes). Current ELF: firmware/build/pico_dac_stage3a.elf (1,002,984 bytes).
+- The HID build has not been flashed or tested on hardware. No 96 kHz support was added; UAC2 remains at 44.1 and 48 kHz.

@@ -1,7 +1,5 @@
 #include <inttypes.h>
-#include <math.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "audio_ring.h"
@@ -9,6 +7,7 @@
 #include "i2s_tone.h"
 #include "peq.h"
 #include "pico/time.h"
+#include "hardware/sync.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
 #include "usb_device.h"
@@ -17,6 +16,69 @@
 #define AUDIO_FEEDBACK_TARGET_FRAMES 2048u
 #define AUDIO_FEEDBACK_MAX_CORRECTION_PPM 400
 #define AUDIO_FEEDBACK_FILTER_SHIFT 4u
+#define PEQ_HID_REPORT_BYTES 64u
+#define HID_QUEUE_SLOTS 4u
+
+typedef struct {
+    uint8_t bytes[PEQ_HID_REPORT_BYTES];
+} hid_packet_t;
+
+static hid_packet_t hid_commands[HID_QUEUE_SLOTS];
+static hid_packet_t hid_replies[HID_QUEUE_SLOTS];
+static volatile uint8_t hid_command_head;
+static volatile uint8_t hid_command_tail;
+static volatile uint8_t hid_reply_head;
+static volatile uint8_t hid_reply_tail;
+static uint32_t hid_command_drops;
+static uint32_t hid_reply_drops;
+
+static bool hid_queue_push(hid_packet_t *queue, volatile uint8_t *head,
+                           volatile uint8_t *tail, const uint8_t *bytes)
+{
+    const uint8_t current = *head;
+    const uint8_t next = (uint8_t)((current + 1u) % HID_QUEUE_SLOTS);
+    if (next == *tail) return false;
+    memcpy(queue[current].bytes, bytes, PEQ_HID_REPORT_BYTES);
+    __dmb();
+    *head = next;
+    return true;
+}
+
+static bool hid_queue_pop(hid_packet_t *queue, volatile uint8_t *head,
+                          volatile uint8_t *tail, hid_packet_t *packet)
+{
+    const uint8_t current = *tail;
+    if (current == *head) return false;
+    __dmb();
+    memcpy(packet->bytes, queue[current].bytes, PEQ_HID_REPORT_BYTES);
+    *tail = (uint8_t)((current + 1u) % HID_QUEUE_SLOTS);
+    return true;
+}
+
+static uint16_t hid_u16_get(const uint8_t *p)
+{
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static uint32_t hid_u32_get(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void hid_u16_put(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void hid_u32_put(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
 
 static uint8_t audio_rx_packet[CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX];
 static volatile bool audio_stream_is_active;
@@ -511,38 +573,6 @@ static uint32_t cdc_rx_lines;
 static uint32_t cdc_tx_bytes;
 static uint32_t cdc_tx_queue_drops;
 
-static const char *json_value(const char *line, const char *key)
-{
-    char needle[40];
-    (void)snprintf(needle, sizeof(needle), "\"%s\"", key);
-    const char *value = strstr(line, needle);
-    if (value == NULL) return NULL;
-    value = strchr(value + strlen(needle), ':');
-    if (value == NULL) return NULL;
-    do { ++value; } while (*value == ' ' || *value == '\t');
-    return value;
-}
-
-static bool json_number(const char *line, const char *key, float *out)
-{
-    const char *value = json_value(line, key);
-    if (value == NULL) return false;
-    char *end = NULL;
-    const float parsed = strtof(value, &end);
-    if (end == value || !isfinite(parsed)) return false;
-    *out = parsed;
-    return true;
-}
-
-static bool json_bool(const char *line, const char *key, bool *out)
-{
-    const char *value = json_value(line, key);
-    if (value == NULL) return false;
-    if (strncmp(value, "true", 4u) == 0) { *out = true; return true; }
-    if (strncmp(value, "false", 5u) == 0) { *out = false; return true; }
-    return false;
-}
-
 static bool cdc_queue_line(const char *line)
 {
     const size_t length = strlen(line);
@@ -604,66 +634,8 @@ static void cdc_reply_error(const char *message)
 
 static void cdc_handle_command(const char *line)
 {
-    const char *cmd = json_value(line, "cmd");
-    if (cmd == NULL || *cmd != '"') {
-        cdc_reply_error("missing cmd");
-        return;
-    }
-    ++cmd;
-
-    if (strncmp(cmd, "get_state\"", 10u) == 0) {
-        char response[128];
-        (void)snprintf(response, sizeof(response),
-            "{\"type\":\"state\",\"eq_enabled\":%s,\"sample_rate_hz\":%" PRIu32 "}",
-            peq_get_enabled() ? "true" : "false", peq_get_sample_rate());
-        (void)cdc_queue_line(response);
-        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
-            peq_band_t band;
-            (void)peq_get_band(i, &band);
-            (void)snprintf(response, sizeof(response),
-                "{\"type\":\"band\",\"index\":%u,\"frequency_hz\":%.2f,\"gain_db\":%.2f,\"q\":%.2f,\"enabled\":%s}",
-                (unsigned)i, band.frequency_hz, band.gain_db, band.q,
-                band.enabled ? "true" : "false");
-            (void)cdc_queue_line(response);
-        }
-        (void)cdc_queue_line("{\"type\":\"done\"}");
-        return;
-    }
-
-    if (strncmp(cmd, "set_enabled\"", 12u) == 0) {
-        bool enabled;
-        if (!json_bool(line, "enabled", &enabled)) {
-            cdc_reply_error("invalid enabled");
-            return;
-        }
-        peq_set_enabled(enabled);
-        (void)cdc_queue_line("{\"ok\":true}");
-        return;
-    }
-
-    if (strncmp(cmd, "set_band\"", 9u) == 0) {
-        float index_value, frequency, gain, q;
-        bool enabled;
-        if (!json_number(line, "index", &index_value) || index_value < 0.0f ||
-            index_value >= (float)PEQ_BAND_COUNT ||
-            floorf(index_value) != index_value ||
-            !json_number(line, "frequency_hz", &frequency) ||
-            !json_number(line, "gain_db", &gain) ||
-            !json_number(line, "q", &q) ||
-            !json_bool(line, "enabled", &enabled)) {
-            cdc_reply_error("invalid band fields");
-            return;
-        }
-        const peq_band_t band = {frequency, gain, q, enabled};
-        if (!peq_set_band((uint8_t)index_value, &band)) {
-            cdc_reply_error("band out of range");
-            return;
-        }
-        (void)cdc_queue_line("{\"ok\":true}");
-        return;
-    }
-
-    cdc_reply_error("unknown cmd");
+    (void)line;
+    cdc_reply_error("PEQ control uses HID");
 }
 
 void tud_cdc_rx_cb(uint8_t interface_number)
@@ -694,4 +666,120 @@ void tud_cdc_rx_cb(uint8_t interface_number)
         }
         if (count == 0u) break;
     }
+}
+
+void usb_device_hid_init(void)
+{
+    hid_command_head = 0u;
+    hid_command_tail = 0u;
+    hid_reply_head = 0u;
+    hid_reply_tail = 0u;
+    hid_command_drops = 0u;
+    hid_reply_drops = 0u;
+}
+
+void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id,
+                           hid_report_type_t report_type,
+                           uint8_t const *buffer, uint16_t bufsize)
+{
+    if (instance != 0u || report_id != 0u ||
+        report_type != HID_REPORT_TYPE_OUTPUT || bufsize != PEQ_HID_REPORT_BYTES) {
+        ++hid_command_drops;
+        return;
+    }
+
+    if (!hid_queue_push(hid_commands, &hid_command_head,
+                        &hid_command_tail, buffer)) {
+        ++hid_command_drops;
+    }
+}
+
+uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
+                               hid_report_type_t report_type,
+                               uint8_t *buffer, uint16_t reqlen)
+{
+    if (instance != 0u || report_id != 0u || buffer == NULL ||
+        report_type != HID_REPORT_TYPE_INPUT || reqlen < PEQ_HID_REPORT_BYTES) {
+        return 0u;
+    }
+    memset(buffer, 0, PEQ_HID_REPORT_BYTES);
+    buffer[0] = 1u;
+    return PEQ_HID_REPORT_BYTES;
+}
+
+static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply)
+{
+    const uint8_t *const in = command->bytes;
+    uint8_t *const out = reply->bytes;
+    memset(out, 0, PEQ_HID_REPORT_BYTES);
+    out[0] = 1u;
+    out[1] = (uint8_t)(in[1] | 0x80u);
+    out[2] = in[2];
+    out[3] = 1u;
+    if (in[0] != 1u) return;
+
+    switch (in[1]) {
+    case 0x01u: /* GET_INFO */
+        out[3] = 0u;
+        out[4] = peq_get_enabled() ? 1u : 0u;
+        hid_u32_put(&out[5], peq_get_sample_rate());
+        return;
+    case 0x02u: { /* GET_BAND */
+        peq_band_t band;
+        if (!peq_get_band(in[3], &band)) return;
+        out[3] = 0u;
+        out[4] = in[3];
+        hid_u32_put(&out[5], (uint32_t)(band.frequency_hz + 0.5f));
+        hid_u16_put(&out[9], (uint16_t)(int16_t)(band.gain_db * 100.0f));
+        hid_u16_put(&out[11], (uint16_t)(band.q * 1000.0f + 0.5f));
+        out[13] = band.enabled ? 1u : 0u;
+        return;
+    }
+    case 0x03u: { /* SET_BAND */
+        const uint8_t index = in[3];
+        const float frequency = (float)hid_u32_get(&in[4]);
+        const float gain = (float)(int16_t)hid_u16_get(&in[8]) / 100.0f;
+        const float q = (float)hid_u16_get(&in[10]) / 1000.0f;
+        if (in[12] > 1u) return;
+        const peq_band_t band = {frequency, gain, q, in[12] != 0u};
+        if (!peq_set_band(index, &band)) return;
+        out[3] = 0u;
+        return;
+    }
+    case 0x04u: /* SET_ENABLED */
+        if (in[3] > 1u) return;
+        peq_set_enabled(in[3] != 0u);
+        out[3] = 0u;
+        return;
+    default:
+        return;
+    }
+}
+
+void usb_device_core1_task(void)
+{
+    hid_packet_t command;
+    hid_packet_t reply;
+    for (;;) {
+        peq_service_core1();
+        if (!hid_queue_pop(hid_commands, &hid_command_head,
+                           &hid_command_tail, &command)) {
+            sleep_ms(1u);
+            continue;
+        }
+        hid_process_command(&command, &reply);
+        if (!hid_queue_push(hid_replies, &hid_reply_head,
+                            &hid_reply_tail, reply.bytes)) {
+            ++hid_reply_drops;
+        }
+    }
+}
+
+void usb_device_hid_task(void)
+{
+    if (!tud_hid_n_ready(0u)) return;
+    hid_packet_t reply;
+    if (!hid_queue_pop(hid_replies, &hid_reply_head,
+                       &hid_reply_tail, &reply)) return;
+    (void)tud_hid_n_report(0u, 0u, reply.bytes, PEQ_HID_REPORT_BYTES);
 }

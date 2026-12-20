@@ -25,4 +25,4 @@ The generated UF2 is firmware/build/pico_dac_stage3a.uf2.
 
 ## PEQ development
 
-Branch feature/peq adds a 10-band peaking EQ, OLED/button editor, and newline JSON control over the USB CDC interface. A small Tkinter controller is available in `peq_controller.py`; setup and protocol details are in `document/CDC_PEQ_PROTOCOL.md`. Settings are currently RAM-only. The firmware and controller have not yet been tested together on hardware. The main branch remains the brief-tested UAC2 baseline.
+Branch feature/peq adds a 10-band peaking EQ, OLED/button editor, and a 64-byte Raw HID control interface with Core 1 PEQ command processing. The interactive WebHID controller is `peq_controller.html`; run `py peq_controller.py` to serve it on localhost. CDC remains for debugging. Packet format and a browser smoke test are documented in `document/USB_HID_PROTOCOL.md`. Settings are currently RAM-only. The HID firmware has not been tested on hardware. The main branch remains the brief-tested UAC2 baseline.

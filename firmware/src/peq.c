@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <stdatomic.h>
 
 #include "hardware/sync.h"
 
@@ -34,10 +35,33 @@ static const float default_frequencies_hz[PEQ_BAND_COUNT] = {
 };
 
 static peq_band_t bands[PEQ_BAND_COUNT];
-static peq_coeff_t coeffs[PEQ_BAND_COUNT];
+static peq_coeff_t coeffs[2][PEQ_BAND_COUNT];
+static peq_coeff_t effective_coeffs[PEQ_BAND_COUNT];
+static peq_coeff_t transition_target[PEQ_BAND_COUNT];
 static peq_state_t states[PEQ_BAND_COUNT];
 static volatile uint32_t current_sample_rate_hz = 48000u;
 static volatile bool eq_enabled = true;
+static volatile uint32_t active_coeff_bank;
+static volatile uint32_t reading_coeff_bank = UINT32_MAX;
+static volatile uint32_t rate_generation;
+static uint32_t rate_generation_serviced;
+static uint32_t effective_bank_seen;
+static uint32_t transition_frames_left;
+static float eq_wet_mix;
+#define PEQ_TRANSITION_FRAMES 128u
+static atomic_flag peq_writer_lock = ATOMIC_FLAG_INIT;
+
+static void lock_state(void)
+{
+    while (atomic_flag_test_and_set_explicit(&peq_writer_lock, memory_order_acquire)) {
+        tight_loop_contents();
+    }
+}
+
+static void unlock_state(void)
+{
+    atomic_flag_clear_explicit(&peq_writer_lock, memory_order_release);
+}
 
 static peq_coeff_t make_peaking_coeff(const peq_band_t *band, uint32_t sample_rate_hz)
 {
@@ -80,12 +104,23 @@ void peq_init(uint32_t sample_rate_hz)
 
     current_sample_rate_hz = sample_rate_hz;
     eq_enabled = true;
+    active_coeff_bank = 0u;
+    reading_coeff_bank = UINT32_MAX;
+    rate_generation = 0u;
+    rate_generation_serviced = 0u;
+    effective_bank_seen = 0u;
+    transition_frames_left = 0u;
+    eq_wet_mix = 1.0f;
+    atomic_flag_clear(&peq_writer_lock);
     for (uint8_t i = 0; i < PEQ_BAND_COUNT; ++i) {
         bands[i].frequency_hz = default_frequencies_hz[i];
         bands[i].gain_db = 0.0f;
         bands[i].q = 1.0f;
         bands[i].enabled = true;
-        coeffs[i] = make_peaking_coeff(&bands[i], sample_rate_hz);
+        coeffs[0][i] = make_peaking_coeff(&bands[i], sample_rate_hz);
+        coeffs[1][i] = coeffs[0][i];
+        effective_coeffs[i] = coeffs[0][i];
+        transition_target[i] = coeffs[0][i];
     }
     reset_filter_states();
 }
@@ -97,10 +132,32 @@ void peq_set_sample_rate(uint32_t sample_rate_hz)
     }
 
     current_sample_rate_hz = sample_rate_hz;
-    for (uint8_t i = 0; i < PEQ_BAND_COUNT; ++i) {
-        coeffs[i] = make_peaking_coeff(&bands[i], sample_rate_hz);
+    __dmb();
+    ++rate_generation;
+}
+
+static void publish_coefficients_locked(uint32_t sample_rate_hz)
+{
+    const uint32_t target = active_coeff_bank ^ 1u;
+    while (reading_coeff_bank == target) {
+        tight_loop_contents();
     }
-    reset_filter_states();
+    for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+        coeffs[target][i] = make_peaking_coeff(&bands[i], sample_rate_hz);
+    }
+    __dmb();
+    active_coeff_bank = target;
+}
+
+void peq_service_core1(void)
+{
+    if (rate_generation_serviced == rate_generation) return;
+    lock_state();
+    const uint32_t generation = rate_generation;
+    const uint32_t sample_rate_hz = current_sample_rate_hz;
+    publish_coefficients_locked(sample_rate_hz);
+    rate_generation_serviced = generation;
+    unlock_state();
 }
 
 uint32_t peq_get_sample_rate(void)
@@ -115,10 +172,9 @@ bool peq_get_enabled(void)
 
 void peq_set_enabled(bool enabled)
 {
-    uint32_t irq_state = save_and_disable_interrupts();
+    lock_state();
     eq_enabled = enabled;
-    reset_filter_states();
-    restore_interrupts(irq_state);
+    unlock_state();
 }
 
 bool peq_get_band(uint8_t index, peq_band_t *band)
@@ -127,9 +183,9 @@ bool peq_get_band(uint8_t index, peq_band_t *band)
         return false;
     }
 
-    uint32_t irq_state = save_and_disable_interrupts();
+    lock_state();
     *band = bands[index];
-    restore_interrupts(irq_state);
+    unlock_state();
     return true;
 }
 
@@ -150,36 +206,16 @@ bool peq_set_band(uint8_t index, const peq_band_t *band)
             return false;
         }
 
-        const peq_coeff_t next_coeff = make_peaking_coeff(band, sample_rate_hz);
-        uint32_t irq_state = save_and_disable_interrupts();
+        lock_state();
         if (current_sample_rate_hz != sample_rate_hz) {
-            restore_interrupts(irq_state);
+            unlock_state();
             continue;
         }
-
         bands[index] = *band;
-        coeffs[index] = next_coeff;
-        states[index].z1[0] = 0.0f;
-        states[index].z1[1] = 0.0f;
-        states[index].z2[0] = 0.0f;
-        states[index].z2[1] = 0.0f;
-        restore_interrupts(irq_state);
+        publish_coefficients_locked(sample_rate_hz);
+        unlock_state();
         return true;
     }
-}
-
-static float process_channel(float input, uint8_t channel)
-{
-    float output = input;
-    for (uint8_t i = 0; i < PEQ_BAND_COUNT; ++i) {
-        const peq_coeff_t *const c = &coeffs[i];
-        peq_state_t *const s = &states[i];
-        const float next = c->b0 * output + s->z1[channel];
-        s->z1[channel] = c->b1 * output - c->a1 * next + s->z2[channel];
-        s->z2[channel] = c->b2 * output - c->a2 * next;
-        output = next;
-    }
-    return output;
 }
 
 static int32_t float_to_pcm24(float value)
@@ -195,12 +231,62 @@ static int32_t float_to_pcm24(float value)
 
 void peq_process_frame(int32_t *left, int32_t *right)
 {
-    if (left == NULL || right == NULL || !eq_enabled) {
+    if (left == NULL || right == NULL) {
         return;
+    }
+
+    uint32_t bank;
+    do {
+        bank = active_coeff_bank;
+        reading_coeff_bank = bank;
+        __dmb();
+    } while (bank != active_coeff_bank);
+
+    if (bank != effective_bank_seen) {
+        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+            transition_target[i] = coeffs[bank][i];
+        }
+        effective_bank_seen = bank;
+        transition_frames_left = PEQ_TRANSITION_FRAMES;
+    }
+    reading_coeff_bank = UINT32_MAX;
+
+    if (transition_frames_left > 0u) {
+        const float divisor = (float)transition_frames_left;
+        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+            effective_coeffs[i].b0 += (transition_target[i].b0 - effective_coeffs[i].b0) / divisor;
+            effective_coeffs[i].b1 += (transition_target[i].b1 - effective_coeffs[i].b1) / divisor;
+            effective_coeffs[i].b2 += (transition_target[i].b2 - effective_coeffs[i].b2) / divisor;
+            effective_coeffs[i].a1 += (transition_target[i].a1 - effective_coeffs[i].a1) / divisor;
+            effective_coeffs[i].a2 += (transition_target[i].a2 - effective_coeffs[i].a2) / divisor;
+        }
+        --transition_frames_left;
+    }
+
+    const float wet_target = eq_enabled ? 1.0f : 0.0f;
+    const float wet_step = 1.0f / (float)PEQ_TRANSITION_FRAMES;
+    if (eq_wet_mix < wet_target) {
+        eq_wet_mix = fminf(wet_target, eq_wet_mix + wet_step);
+    } else if (eq_wet_mix > wet_target) {
+        eq_wet_mix = fmaxf(wet_target, eq_wet_mix - wet_step);
     }
 
     const float left_normalized = (float)*left / PEQ_PCM_SCALE;
     const float right_normalized = (float)*right / PEQ_PCM_SCALE;
-    *left = float_to_pcm24(process_channel(left_normalized, 0u));
-    *right = float_to_pcm24(process_channel(right_normalized, 1u));
+    float output_left = left_normalized;
+    float output_right = right_normalized;
+    for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+        const peq_coeff_t *const c = &effective_coeffs[i];
+        peq_state_t *const s = &states[i];
+        float next = c->b0 * output_left + s->z1[0];
+        s->z1[0] = c->b1 * output_left - c->a1 * next + s->z2[0];
+        s->z2[0] = c->b2 * output_left - c->a2 * next;
+        output_left = next;
+        next = c->b0 * output_right + s->z1[1];
+        s->z1[1] = c->b1 * output_right - c->a1 * next + s->z2[1];
+        s->z2[1] = c->b2 * output_right - c->a2 * next;
+        output_right = next;
+    }
+    *left = float_to_pcm24(left_normalized + eq_wet_mix * (output_left - left_normalized));
+    *right = float_to_pcm24(right_normalized + eq_wet_mix * (output_right - right_normalized));
 }

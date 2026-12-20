@@ -77,6 +77,7 @@ target_link_libraries(pico_dac_stage3a
     hardware_dma
     hardware_i2c
     hardware_irq
+    pico_multicore
     hardware_pio
     pico_stdlib
     hardware_clocks

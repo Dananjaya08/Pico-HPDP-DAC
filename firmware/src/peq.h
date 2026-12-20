@@ -15,6 +15,7 @@ typedef struct {
 
 void peq_init(uint32_t sample_rate_hz);
 void peq_set_sample_rate(uint32_t sample_rate_hz);
+void peq_service_core1(void);
 uint32_t peq_get_sample_rate(void);
 
 bool peq_get_enabled(void);
