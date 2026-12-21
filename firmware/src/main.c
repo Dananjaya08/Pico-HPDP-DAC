@@ -157,7 +157,7 @@ int main(void)
                 usb_stats.rx_bytes_total - previous_usb_rx_bytes;
             previous_usb_rx_bytes = usb_stats.rx_bytes_total;
             usb_device_logf(
-                "usb_rx_bytes/s=%llu"
+                "usb_rx_bytes/s=%llu pcm_bits=%u"
                 " usb_frames_total=%llu"
                 " usb_unexpected_pkt_sizes=%" PRIu32
                 " overruns=%" PRIu32
@@ -171,6 +171,7 @@ int main(void)
                 ",288:%" PRIu32
                 ",>288:%" PRIu32 ">\r\n",
                 (unsigned long long)usb_rx_bytes_per_second,
+                (unsigned)usb_device_pcm_bits(),
                 (unsigned long long)usb_stats.frames_total,
                 usb_stats.unexpected_pkt_sizes,
                 usb_stats.overruns,

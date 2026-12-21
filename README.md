@@ -4,7 +4,7 @@
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
-**Development build** · UAC2 · 24-bit stereo · 44.1 and 48 kHz · USB audio, control and logs over one cable
+**Development build** · UAC2 · 16-bit and 24-bit stereo · 44.1 and 48 kHz · USB audio, control and logs over one cable
 
 > [!WARNING]
 > **Temporary USB IDs.** This firmware uses VID `0xCAFE` and PID `0xDACC` for development. Other devices may share these IDs, so the controller or log monitor could connect to the wrong device. Before distributing compiled firmware or shipping hardware, [replace both IDs with an authorized pair](#usb-identifiers-and-distribution).
@@ -20,7 +20,7 @@ The colored curves show individual filters. The red line includes enabled EQ ban
 > [!IMPORTANT]
 > **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. The cause remains unresolved pending a test with a suitable load. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
 
-Settings reset on reboot. Persistent presets, 16-bit audio and 96 kHz playback are still on the roadmap. Sustained playback under simultaneous DSP and UI changes needs further testing.
+Settings reset on reboot. Persistent presets and 96 kHz playback are still on the roadmap. Sustained playback under simultaneous DSP and UI changes needs further testing.
 
 ## Hardware and wiring
 
@@ -63,7 +63,9 @@ Hold **BOOT** while connecting USB, then copy `firmware/build/pico_dac_stage3a.u
 <details>
 <summary>Check the Windows playback format</summary>
 
-Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. Both supported formats appear in the list.
+Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. This development build advertises 16-bit and 24-bit stereo at 44.1 and 48 kHz. 16-bit playback has been reported working on the board. The image below shows the earlier 24-bit build.
+
+Start playback and check the OLED or **USB input** in the controller. These show the active USB stream format, which can differ from the source file when the host converts audio. If the host closes the stream, the controller shows Idle. Refresh with Ctrl+F5 after flashing.
 
 ![Windows Sound properties showing 24-bit 44.1 kHz and 48 kHz formats](document/images/windows-audio.png)
 

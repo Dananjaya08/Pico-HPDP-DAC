@@ -14,7 +14,6 @@
 #include "usb_descriptors.h"
 #include "usb_device.h"
 
-#define AUDIO_FRAME_BYTES 6u
 #define AUDIO_FEEDBACK_TARGET_FRAMES 2048u
 #define AUDIO_FEEDBACK_MAX_CORRECTION_PPM 400
 #define AUDIO_FEEDBACK_FILTER_SHIFT 4u
@@ -83,12 +82,12 @@ static void hid_u32_put(uint8_t *p, uint32_t v)
 }
 
 static uint8_t audio_rx_packet[CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX];
-static volatile bool audio_stream_is_active;
+static volatile uint8_t audio_stream_alt;
 static bool volume_release_pending;
 
-bool usb_device_streaming(void)
+uint8_t usb_device_pcm_bits(void)
 {
-    return audio_stream_is_active;
+    return 8u * pcm_sample_bytes(audio_stream_alt);
 }
 
 bool usb_device_volume_step(bool up)
@@ -116,10 +115,10 @@ static volatile int32_t feedback_correction_ppm;
 static uint32_t feedback_fill_q8;
 static bool feedback_fill_initialized;
 
-static void set_audio_stream_active(bool active)
+static void set_audio_stream_alt(uint8_t alt)
 {
-    audio_stream_is_active = active;
-    audio_ring_set_stream_active(active);
+    audio_stream_alt = alt;
+    audio_ring_set_stream_active(alt != PCM_ALT_IDLE);
 }
 
 static bool supported_sample_rate(uint32_t sample_rate);
@@ -142,20 +141,6 @@ static void record_unexpected_packet_size(uint16_t size)
         bin = 4u;
     }
     ++usb_unexpected_by_size[bin];
-}
-
-static int32_t decode_pcm24_le(const uint8_t *sample)
-{
-    const uint32_t value =
-        (uint32_t)sample[0] |
-        ((uint32_t)sample[1] << 8) |
-        ((uint32_t)sample[2] << 16);
-
-    if ((value & 0x800000u) != 0u) {
-        return (int32_t)(value & 0x7fffffu) - 0x800000;
-    }
-
-    return (int32_t)value;
 }
 
 static bool supported_sample_rate(uint32_t sample_rate)
@@ -206,7 +191,7 @@ TU_ATTR_FAST_FUNC void tud_audio_feedback_interval_isr(
 {
     (void)frame_number;
     (void)interval_shift;
-    if (func_id != 0u || !audio_stream_is_active) {
+    if (func_id != 0u || audio_stream_alt == PCM_ALT_IDLE) {
         return;
     }
 
@@ -439,36 +424,24 @@ bool tud_audio_rx_done_isr(
     }
 
     usb_rx_bytes_total += n_bytes_received;
-    const bool packet_size_unexpected =
-        (n_bytes_received % AUDIO_FRAME_BYTES) != 0u ||
-        n_bytes_received > sizeof(audio_rx_packet);
-    if (packet_size_unexpected) {
+    const uint8_t bytes = pcm_sample_bytes(cur_alt_setting);
+    if (cur_alt_setting != audio_stream_alt || !pcm_packet_valid(bytes, n_bytes_received) ||
+        n_bytes_received > sizeof(audio_rx_packet)) {
         record_unexpected_packet_size(n_bytes_received);
+        (void)tud_audio_n_clear_ep_out_ff(func_id);
+        return true;
     }
-    if (n_bytes_received > sizeof(audio_rx_packet)) {
+    if (tud_audio_n_read(func_id, audio_rx_packet, n_bytes_received) != n_bytes_received) {
+        record_unexpected_packet_size(n_bytes_received);
         (void)tud_audio_n_clear_ep_out_ff(func_id);
         return true;
     }
 
-    const uint16_t bytes_read =
-        tud_audio_n_read(func_id, audio_rx_packet, n_bytes_received);
-    if (bytes_read != n_bytes_received && !packet_size_unexpected) {
-        record_unexpected_packet_size(n_bytes_received);
-    }
-
-    const uint16_t complete_bytes =
-        (uint16_t)(bytes_read - (bytes_read % AUDIO_FRAME_BYTES));
     bool packet_overran_ring = false;
-    for (uint16_t offset = 0; offset < complete_bytes;
-         offset += AUDIO_FRAME_BYTES) {
-        const audio_frame_t frame = {
-            .left = decode_pcm24_le(&audio_rx_packet[offset]),
-            .right = decode_pcm24_le(&audio_rx_packet[offset + 3u]),
-        };
+    for (uint16_t offset = 0; offset < n_bytes_received; offset += 2u * bytes) {
+        const audio_frame_t frame = pcm_decode_frame(&audio_rx_packet[offset], bytes);
         ++usb_frames_total;
-
-        if (cur_alt_setting == 1u && audio_stream_is_active &&
-            !audio_ring_push_from_usb_isr(frame)) {
+        if (!audio_ring_push_from_usb_isr(frame)) {
             packet_overran_ring = true;
         }
     }
@@ -488,23 +461,24 @@ bool tud_audio_set_itf_cb(
     const uint8_t interface_number = (uint8_t)tu_le16toh(request->wIndex);
     const uint8_t alternate_setting = (uint8_t)tu_le16toh(request->wValue);
     usb_device_logf(
-        "USB set_interface itf=%u alt=%u\r\n",
+        "USB set_interface itf=%u alt=%u pcm_bits=%u\r\n",
         (unsigned)interface_number,
-        (unsigned)alternate_setting);
+        (unsigned)alternate_setting,
+        (unsigned)(8u * pcm_sample_bytes(alternate_setting)));
 
     if (interface_number != ITF_NUM_AUDIO_STREAMING ||
-        alternate_setting > 1u) {
+        (alternate_setting != PCM_ALT_IDLE && !pcm_sample_bytes(alternate_setting))) {
         return false;
     }
 
     if (alternate_setting == 0u) {
         ++usb_stream_generation;
-        set_audio_stream_active(false);
+        set_audio_stream_alt(PCM_ALT_IDLE);
         audio_ring_request_flush();
     } else {
         ++usb_stream_generation;
         audio_ring_request_flush();
-        set_audio_stream_active(true);
+        set_audio_stream_alt(alternate_setting);
         usb_audio_feedback_set_rate(i2s_tone_requested_rate_hz());
     }
     return true;
@@ -518,7 +492,7 @@ bool tud_audio_set_itf_close_ep_cb(
 
     const uint8_t interface_number = (uint8_t)tu_le16toh(request->wIndex);
     if (interface_number == ITF_NUM_AUDIO_STREAMING) {
-        set_audio_stream_active(false);
+        set_audio_stream_alt(PCM_ALT_IDLE);
         audio_ring_request_flush();
     }
     return true;
@@ -526,7 +500,7 @@ bool tud_audio_set_itf_close_ep_cb(
 
 void tud_mount_cb(void)
 {
-    set_audio_stream_active(false);
+    set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     reset_audio_feedback_controller(i2s_tone_requested_rate_hz());
     volume_release_pending = false;
@@ -536,7 +510,7 @@ void tud_mount_cb(void)
 void tud_umount_cb(void)
 {
     ++usb_stream_generation;
-    set_audio_stream_active(false);
+    set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     usb_device_logf("USB unmount\r\n");
 }
@@ -544,14 +518,14 @@ void tud_umount_cb(void)
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     ++usb_stream_generation;
-    set_audio_stream_active(false);
+    set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     usb_device_logf("USB suspend remote_wakeup=%u\r\n", remote_wakeup_en ? 1u : 0u);
 }
 
 void tud_resume_cb(void)
 {
-    set_audio_stream_active(false);
+    set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     usb_device_logf("USB resume\r\n");
 }
@@ -821,6 +795,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[6], (uint16_t)stats.temperature_centi_c);
         hid_u32_put(&out[8], i2s_tone_sample_rate_hz());
         hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
+        out[14] = usb_device_pcm_bits();
+        out[15] = 1u; /* Active bit depth available, zero when idle */
         return;
     }
     case 0x0au: /* SET_LIMITER */

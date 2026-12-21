@@ -50,8 +50,10 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 ## Deferred platform work
 
-- Add 16-bit playback support.
+- The pcm16 branch adds 16-bit stereo at both current rates. The host chooses alternate 1 for packed PCM24, alternate 2 for PCM16 and alternate 0 for idle. EP1 OUT maxima are 294 and 196 bytes respectively. Both streaming settings use the same 4-byte feedback endpoint. PCM16 samples are scaled by 256 into signed PCM24 before the existing float DSP and 32-bit I2S path.
+- Host conversion, display and DSP tests passed. For hardware validation, play each of the four Windows formats at low volume through a line input. Switch bit depths at each rate and change rates at each depth. Check left/right order, level, EQ controls, volume keys and the USB input indicator. Use DAC Logs.cmd to confirm pcm_bits and i2s_rate. Check for rising usb_unexpected_pkt_sizes, underruns, overruns or txstall during steady playback.
+- Nominal USB payload bytes per second at 44.1/48 kHz are 176400/192000 for 16-bit and 264600/288000 for 24-bit. Feedback can cause small variations.
 - Add sample rates through 96 kHz, including descriptors, packet sizing, USB buffers, feedback, and I2S clocking.
-- Decide the order for 16-bit and 96 kHz work after PEQ/filter work and the core split are stable.
+- 16-bit playback reported working on hardware. Keep format switching in regression tests.
 - The firmware now executes from SRAM. Verify continuity during flash writes when implementing preset storage.
 - Push the project to GitHub later, after the local firmware and documentation are ready for that step.

@@ -173,10 +173,10 @@ static void draw_preamp(int x, int y, bool highlight)
     oled_draw_text(x, y, line, 1, highlight);
 }
 
-static void draw_home(bool streaming, uint32_t rate)
+static void draw_home(uint8_t bits, uint32_t rate)
 {
-    oled_draw_text(2, 1, streaming ? "USB STREAM" : "USB IDLE", 1, false);
-    oled_draw_text(86, 1, "24 BIT", 1, true);
+    oled_draw_text(2, 1, bits ? "USB STREAM" : "USB IDLE", 1, false);
+    if (bits) oled_draw_text(86, 1, bits == 16 ? "16 BIT" : "24 BIT", 1, true);
     oled_fill_rect(0, 11, 128, 1, true);
 
     char label[16];
@@ -274,13 +274,14 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
 
     // Pick up live app edits without redrawing unchanged screens.
     static int16_t pre;
-    static bool enabled, streaming;
+    static bool enabled;
+    static uint8_t bits;
     static uint32_t rate;
     static peq_band_t previous;
     peq_band_t band;
     if (!peq_get_band(selected_band, &band)) return;
     if (pre != peq_get_preamp() || enabled != peq_get_enabled() ||
-        streaming != usb_device_streaming() || rate != peq_get_sample_rate() ||
+        bits != usb_device_pcm_bits() || rate != peq_get_sample_rate() ||
         (editing && (previous.type != band.type || previous.enabled != band.enabled ||
                      previous.frequency_hz != band.frequency_hz ||
                      previous.gain_db != band.gain_db || previous.q != band.q))) dirty = true;
@@ -289,11 +290,11 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     previous = band;
     pre = peq_get_preamp();
     enabled = peq_get_enabled();
-    streaming = usb_device_streaming();
+    bits = usb_device_pcm_bits();
     rate = peq_get_sample_rate();
     oled_clear();
     if (lights_open) draw_lights();
     else if (editing) draw_editor(&band);
-    else draw_home(streaming, rate);
+    else draw_home(bits, rate);
     dirty = false;
 }

@@ -25,6 +25,8 @@ SET_BASS uses byte 3 for unsigned half-dB steps from 0 (off) to 12 (+6 dB). Inva
 
 GET_INFO bytes 18 and 19 indicate limiter support and requested enable state. Older firmware leaves byte 18 zero. SET_LIMITER accepts byte 3 equal to 0 (bypass) or 1 (on). Other values return status 1. GET_LIMITER returns the requested switch in byte 4 and peak gain reduction as an unsigned little-endian hundredths of a dB in bytes 5–6. A read starts a new peak window at the DMA block boundary. The visible app polls every 200 ms independently of device telemetry. The meter is shared across readers.
 
+GET_STATUS byte 14 reports active USB sample depth (16 or 24) or zero when idle. Byte 15 is 1 when this field is supported. Older firmware returns zero in byte 15, and the controller displays --. The host selects bit depth through UAC2 AudioStreaming alternate settings, independently of HID commands.
+
 ## Reply packets
 
 | Byte(s) | Meaning |

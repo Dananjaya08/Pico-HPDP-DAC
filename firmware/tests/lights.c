@@ -9,20 +9,23 @@
 #include <stdio.h>
 
 static bool on=true, held, menu, editor;
-static unsigned volume, contrast;
+static unsigned volume, contrast, displayed_bits;
+static uint8_t input_bits;
 static uint64_t now;
 bool oled_is_present(void){return true;}
 bool oled_set_contrast(uint8_t c){contrast=c;return true;}
 bool oled_set_power(bool b){on=b;return true;}
-void oled_clear(void){menu=editor=false;}
+void oled_clear(void){menu=editor=false;displayed_bits=0;}
 void oled_fill_rect(int x,int y,int w,int h,bool b){}
 void oled_draw_text(int x,int y,const char *s,uint8_t scale,bool inv){
+    if(!strcmp(s,"16 BIT")) displayed_bits=16;
+    if(!strcmp(s,"24 BIT")) displayed_bits=24;
     if(!strcmp(s,"LIGHTS")) menu=true;
     if(!strncmp(s,"BAND ",5)) editor=true;
 }
 bool button_is_pressed(button_id_t id){return id==BTN_OK && held;}
 bool usb_device_volume_step(bool up){volume++;return true;}
-bool usb_device_streaming(void){return true;}
+uint8_t usb_device_pcm_bits(void){return input_bits;}
 static void press(button_id_t id, unsigned duration){
     held=id==BTN_OK;
     oled_ui_update(now+=60000,1u<<id);
@@ -34,6 +37,12 @@ static void press(button_id_t id, unsigned duration){
 int main(void){
     peq_init(48000);
     oled_ui_init();
+    const uint8_t formats[] = {24,16,0,16,24};
+    for (unsigned i=0; i<sizeof(formats); ++i) {
+        input_bits=formats[i];
+        oled_ui_update(now+=60000,0);
+        assert(displayed_bits==input_bits);
+    }
     assert(oled_ui_led_percent()==2);
     TAP(BTN_OK);
     assert(editor);
