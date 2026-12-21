@@ -46,7 +46,7 @@ Host volume uses a separate Consumer Control interface (interface 5, EP5 IN, 2 b
 
 On hardware, start with the host volume low. Tap DOWN and UP on the home screen and verify a single step per tap. Check that editing a band leaves host volume unchanged. Verify simultaneous WebHID edits, CDC logging and audio playback. Watch the logs for underruns, overruns and stalls.
 
-Core 0 owns TinyUSB, HID/CDC control parsing, buttons, OLED, and the app-facing status response. Core 0 prepares both rate banks. Core 1 consumes snapshots at DMA boundaries. See [PEQ review](PEQ_REVIEW.md).
+Core 0 owns TinyUSB, HID/CDC control parsing, buttons, OLED, and the app-facing status response. Core 0 prepares coefficient banks for all four sample rates. Core 1 consumes snapshots at DMA boundaries. See [PEQ review](PEQ_REVIEW.md).
 
 CDC carries firmware diagnostics and rejects PEQ control commands. Open the CDC COM port at any baud rate; USB CDC does not use the selected baud rate for its USB data rate.
 

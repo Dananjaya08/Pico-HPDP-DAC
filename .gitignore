@@ -4,6 +4,7 @@
 # Original camera files may include GPS data. Publish only reviewed copies.
 /screenshot/
 /firmware/build/
+/DAC Reports/
 **/__pycache__/
 *.uf2
 *.elf

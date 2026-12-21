@@ -24,7 +24,9 @@ int main(void)
 {
     peq_init(48000);
     assert(peq_get_bass_steps() == 0);
-    for (unsigned rate = 44100; rate <= 48000; rate += 3900) {
+    const unsigned rates[] = {44100, 48000, 88200, 96000};
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
+        const unsigned rate = rates[r];
         peq_set_sample_rate(rate);
         for (int enabled = 0; enabled <= 1; ++enabled) {
             peq_set_enabled(enabled);

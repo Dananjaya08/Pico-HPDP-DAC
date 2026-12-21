@@ -42,7 +42,9 @@ int main(void)
     assert(peq_get_crossfeed() == 0);
     assert(sample(1234567,-7654321) == -7654321);
     assert(peq_set_crossfeed(30) && !peq_set_crossfeed(31));
-    for (unsigned rate = 44100; rate <= 48000; rate += 3900) {
+    const unsigned rates[] = {44100, 48000, 88200, 96000};
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
+        const unsigned rate = rates[r];
         peq_set_sample_rate(rate);
         assert(sample(0,0) == 0);
         for (int bypass = 0; bypass < 2; ++bypass) {

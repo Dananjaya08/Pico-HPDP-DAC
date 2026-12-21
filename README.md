@@ -4,7 +4,7 @@
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
-**Development build** · UAC2 · 16-bit and 24-bit stereo · 44.1 and 48 kHz · USB audio, control and logs over one cable
+**Development build** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
 
 > [!WARNING]
 > **Temporary USB IDs.** This firmware uses VID `0xCAFE` and PID `0xDACC` for development. Other devices may share these IDs, so the controller or log monitor could connect to the wrong device. Before distributing compiled firmware or shipping hardware, [replace both IDs with an authorized pair](#usb-identifiers-and-distribution).
@@ -20,7 +20,7 @@ The colored curves show individual filters. The red line includes enabled EQ ban
 > [!IMPORTANT]
 > **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. The cause remains unresolved pending a test with a suitable load. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
 
-Settings reset on reboot. Persistent presets and 96 kHz playback are still on the roadmap. Sustained playback under simultaneous DSP and UI changes needs further testing.
+Settings reset on reboot. Persistent presets are still on the roadmap. On the prototype, 24-bit playback passed a 30-second check at 88.2 kHz and a five-minute check at 96 kHz with no new underruns, overruns or I2S stalls. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
 
 ## Hardware and wiring
 
@@ -63,7 +63,7 @@ Hold **BOOT** while connecting USB, then copy `firmware/build/pico_dac_stage3a.u
 <details>
 <summary>Check the Windows playback format</summary>
 
-Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. This development build advertises 16-bit and 24-bit stereo at 44.1 and 48 kHz. 16-bit playback has been reported working on the board. The image below shows the earlier 24-bit build.
+Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. This development build advertises 16-bit and 24-bit stereo at 44.1, 48, 88.2 and 96 kHz. 16-bit playback has been reported working on the board. The image below shows the earlier 24-bit build.
 
 Start playback and check the OLED or **USB input** in the controller. These show the active USB stream format, which can differ from the source file when the host converts audio. If the host closes the stream, the controller shows Idle. Refresh with Ctrl+F5 after flashing.
 
@@ -126,7 +126,17 @@ Both channels share the same attenuation. The ceiling is -1 dBFS with about 1 ms
 
 These values are a snapshot. Core 0 handles USB, the screen, buttons and filter preparation. Core 1 handles audio DMA and DSP. The chip temperature is an uncalibrated estimate.
 
-For Windows logs, install pySerial with `py -m pip install pyserial` and open [DAC Logs.cmd](DAC%20Logs.cmd). The monitor reconnects after flashing. GP0 and GP1 are free because UART logging is disabled.
+### Windows playback check
+
+Install Python and run `python -m pip install pyserial` once. Double-click [DAC Logs.cmd](DAC%20Logs.cmd). The launcher and monitor are in this one file. Close other serial monitors first.
+
+1. Select a Windows audio format, enable the DSP settings you want to test and play music continuously. Leave the format fixed during a run.
+2. Press Enter for five minutes, 2 for 30 seconds or 3 for 30 minutes. The timer starts when the DAC reports an active stream. A host can stream silence, so confirm you hear music.
+3. Read the summary or share the last four lines of the timestamped text file in `DAC Reports`. Each file includes the raw log. Ctrl+C ends a test early.
+
+**PASS** means no new monitored errors during that interval. **FAIL** flags new underruns, overruns, TX stalls or malformed packets. **REVIEW** flags USB gaps over 2 ms, dropped log data or a new IRQ peak reaching the DMA block budget. **INCOMPLETE** means the continuous test could not finish. The IRQ peak is cumulative since boot. Listening quality and DSP settings are outside the scope of this check.
+
+Option 4 follows raw logs and reconnects after flashing. GP0 and GP1 are free because UART logging is disabled.
 
 - [Hardware and project context](document/PROJECT_CONTEXT.md)
 - [PEQ math and hardware checks](document/PEQ_REVIEW.md)
@@ -137,7 +147,7 @@ For Windows logs, install pySerial with `py -m pip install pyserial` and open [D
 
 **Development only.** This prototype uses VID `0xCAFE` and PID `0xDACC`. These values are temporary. Other devices may use the same pair, which can make the controller or log monitor select the wrong device. Do not distribute a production build using this pair.
 
-Before publishing a UF2 for general use or shipping hardware, obtain a VID/PID pair you are authorized to use. Update [the firmware IDs](firmware/src/usb_ids.h), [the WebHID filter](peq_controller.html), [the COM monitor](dac_logs.py) and [the packet test](document/USB_HID_PROTOCOL.md) together. Rebuild and test audio, PEQ, volume keys and logging after Windows detects the new identifiers.
+Before publishing a UF2 for general use or shipping hardware, obtain a VID/PID pair you are authorized to use. Update [the firmware IDs](firmware/src/usb_ids.h), [the WebHID filter](peq_controller.html), [the COM monitor](DAC%20Logs.cmd) and [the packet test](document/USB_HID_PROTOCOL.md) together. Rebuild and test audio, PEQ, volume keys and logging after Windows detects the new identifiers.
 
 ## License
 

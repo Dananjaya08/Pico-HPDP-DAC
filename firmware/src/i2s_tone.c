@@ -14,6 +14,7 @@
 #include "system_monitor.h"
 #include "i2s_tone.pio.h"
 #include "i2s_tone_config.h"
+#include "audio_rates.h"
 #include "i2s_tone_samples.h"
 #include "pico/stdlib.h"
 
@@ -51,7 +52,7 @@ static volatile uint32_t underruns;
 static volatile uint32_t ring_fill_min = UINT32_MAX;
 static volatile uint32_t ring_fill_max;
 static rate_change_phase_t rate_change_phase;
-static uint32_t divider_dither_accumulator;
+static i2s_clock_t divider_clock;
 static uint32_t i2s_div_q8 = I2S_TONE_DIV_Q8_48000;
 static uint32_t dither_high_blocks;
 static uint32_t txstall_events;
@@ -59,7 +60,7 @@ static bool initialized;
 
 static bool supported_sample_rate(uint32_t rate_hz)
 {
-    return rate_hz == 44100u || rate_hz == 48000u;
+    return audio_rate_index(rate_hz) < AUDIO_RATE_COUNT;
 }
 
 bool i2s_tone_request_sample_rate(uint32_t rate_hz)
@@ -87,18 +88,6 @@ uint32_t i2s_tone_requested_rate_hz(void)
     return rate_hz;
 }
 
-static uint32_t next_44100_divider_q8(void)
-{
-    divider_dither_accumulator += I2S_TONE_DIV_Q8_44100_REMAINDER;
-    if (divider_dither_accumulator >= 44100u) {
-        divider_dither_accumulator -= 44100u;
-        ++dither_high_blocks;
-        return I2S_TONE_DIV_Q8_44100_HIGH;
-    }
-
-    return I2S_TONE_DIV_Q8_44100_LOW;
-}
-
 static void set_i2s_divider_q8(uint32_t divider)
 {
     pio_sm_set_clkdiv_int_frac8(
@@ -108,19 +97,17 @@ static void set_i2s_divider_q8(uint32_t divider)
 
 static void advance_i2s_divider(void)
 {
-    if (audio_rate_hz == 44100u) {
-        set_i2s_divider_q8(next_44100_divider_q8());
+    if (divider_clock.remainder) {
+        const uint32_t divider = i2s_clock_next(&divider_clock);
+        if (divider > divider_clock.base) ++dither_high_blocks;
+        set_i2s_divider_q8(divider);
     }
 }
 
 static void apply_audio_rate_from_dma_irq(uint32_t rate_hz)
 {
-    divider_dither_accumulator = 0u;
-    if (rate_hz == I2S_TONE_DEFAULT_SAMPLE_RATE_HZ) {
-        set_i2s_divider_q8(I2S_TONE_DIV_Q8_48000);
-    } else {
-        set_i2s_divider_q8(next_44100_divider_q8());
-    }
+    divider_clock = i2s_clock_init(rate_hz);
+    set_i2s_divider_q8(i2s_clock_next(&divider_clock));
     audio_rate_hz = rate_hz;
     peq_set_sample_rate(rate_hz);
 }
@@ -419,7 +406,7 @@ bool i2s_tone_init(void)
     ring_fill_min = UINT32_MAX;
     ring_fill_max = 0;
     rate_change_phase = RATE_CHANGE_IDLE;
-    divider_dither_accumulator = 0u;
+    divider_clock = i2s_clock_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
     i2s_div_q8 = I2S_TONE_DIV_Q8_48000;
     dither_high_blocks = 0u;
     txstall_events = 0;

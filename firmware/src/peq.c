@@ -1,4 +1,5 @@
 #include "peq.h"
+#include "audio_rates.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -33,10 +34,10 @@ static const float default_frequencies_hz[PEQ_BAND_COUNT] = {
 };
 
 static peq_band_t bands[PEQ_BAND_COUNT];
-// Core 0 prepares both supported rates. Core 1 consumes one immutable
+// Core 0 prepares all supported rates. Core 1 consumes one immutable
 // snapshot per DMA block. Further edits coalesce in the control copy.
 typedef struct {
-    peq_coeff_t at44100, at48000;
+    peq_coeff_t coeff[AUDIO_RATE_COUNT];
     bool enabled;
 } prepared_band_t;
 static prepared_band_t control[PEQ_BAND_COUNT], pending[PEQ_BAND_COUNT];
@@ -64,14 +65,15 @@ static atomic_uint requested_bass;
 static float bass_mix[BASS_MAX_STEPS + 1u];
 static float bass_now, bass_target, bass_step;
 static unsigned bass_remaining;
-static peq_coeff_t bass_44100, bass_48000, bass_coeff;
+static peq_coeff_t bass_by_rate[AUDIO_RATE_COUNT], bass_coeff;
+static float feed_by_rate[AUDIO_RATE_COUNT];
 static peq_state_t bass_state;
 
-// 1 - exp(-2*pi*700/fs), prepared for the two supported USB rates.
 static void spatial_rate(uint32_t rate)
 {
-    feed_alpha = rate == 44100u ? 0.094921049f : 0.087557114f;
-    bass_coeff = rate == 44100u ? bass_44100 : bass_48000;
+    const unsigned index = audio_rate_index(rate);
+    feed_alpha = feed_by_rate[index];
+    bass_coeff = bass_by_rate[index];
     peq_reset_spatial_history();
 }
 
@@ -169,7 +171,7 @@ static void reset_filter_states(void)
 
 void peq_init(uint32_t sample_rate_hz)
 {
-    if (sample_rate_hz == 0u) {
+    if (audio_rate_index(sample_rate_hz) == AUDIO_RATE_COUNT) {
         sample_rate_hz = 48000u;
     }
 
@@ -184,8 +186,10 @@ void peq_init(uint32_t sample_rate_hz)
         .type = PEQ_FILTER_LOW_SHELF, .frequency_hz = 120.0f,
         .gain_db = 6.0f, .q = 0.70710678f, .enabled = true
     };
-    bass_44100 = make_coeff(&bass, 44100u);
-    bass_48000 = make_coeff(&bass, 48000u);
+    for (unsigned i = 0; i < AUDIO_RATE_COUNT; ++i) {
+        bass_by_rate[i] = make_coeff(&bass, audio_rates[i]);
+        feed_by_rate[i] = (float)(1.0 - exp(-2.0 * PEQ_PI * 700.0 / audio_rates[i]));
+    }
     for (unsigned i = 0; i <= BASS_MAX_STEPS; ++i) {
         bass_mix[i] = (powf(10.0f, i / 40.0f) - 1.0f) / (powf(10.0f, 0.3f) - 1.0f);
     }
@@ -210,7 +214,9 @@ void peq_init(uint32_t sample_rate_hz)
         bands[i].enabled = true;
         bands[i].type = PEQ_FILTER_PEAK;
         const peq_coeff_t flat = {1.0f, 0, 0, 0, 0};
-        control[i] = active[i] = (prepared_band_t){flat, flat, true};
+        control[i].enabled = true;
+        for (unsigned j = 0; j < AUDIO_RATE_COUNT; ++j) control[i].coeff[j] = flat;
+        active[i] = control[i];
         transition_target[i] = effective_coeffs[i] = flat;
     }
     reset_filter_states();
@@ -218,7 +224,7 @@ void peq_init(uint32_t sample_rate_hz)
 
 void peq_set_sample_rate(uint32_t sample_rate_hz)
 {
-    if (sample_rate_hz == 0u || sample_rate_hz == current_sample_rate_hz) {
+    if (audio_rate_index(sample_rate_hz) == AUDIO_RATE_COUNT || sample_rate_hz == current_sample_rate_hz) {
         return;
     }
 
@@ -265,10 +271,10 @@ void peq_begin_block(void)
     }
     const bool updated = atomic_load_explicit(&ready, memory_order_acquire);
     if (!updated && !reset_for_rate) return;
-    const bool use44100 = current_sample_rate_hz == 44100u;
+    const unsigned rate_index = audio_rate_index(current_sample_rate_hz);
     for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
         if (updated) active[i] = pending[i];
-        transition_target[i] = use44100 ? active[i].at44100 : active[i].at48000;
+        transition_target[i] = active[i].coeff[rate_index];
         if (reset_for_rate) effective_coeffs[i] = transition_target[i];
     }
     if (updated) atomic_store_explicit(&ready, false, memory_order_release);
@@ -362,9 +368,9 @@ bool peq_set_band(uint8_t index, const peq_band_t *band)
         band->q < PEQ_MIN_Q || band->q > PEQ_MAX_Q ||
         band->frequency_hz >= 44100.0f * 0.49f) return false;
 
-    control[index] = (prepared_band_t){
-        make_coeff(band, 44100u), make_coeff(band, 48000u), band->enabled
-    };
+    control[index].enabled = band->enabled;
+    for (unsigned i = 0; i < AUDIO_RATE_COUNT; ++i)
+        control[index].coeff[i] = make_coeff(band, audio_rates[i]);
     bands[index] = *band;
     dirty = true;
     return true;

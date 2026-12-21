@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "audio_ring.h"
+#include "audio_rates.h"
 #include "hardware/sync.h"
 #include "i2s_tone.h"
 #include "peq.h"
@@ -145,7 +146,7 @@ static void record_unexpected_packet_size(uint16_t size)
 
 static bool supported_sample_rate(uint32_t sample_rate)
 {
-    return sample_rate == 44100 || sample_rate == 48000;
+    return audio_rate_index(sample_rate) < AUDIO_RATE_COUNT;
 }
 
 static uint32_t audio_feedback_nominal_q16(uint32_t sample_rate_hz)
@@ -268,20 +269,19 @@ static bool audio_clock_get_request(
         }
 
         if (request->bRequest == AUDIO20_CS_REQ_RANGE) {
-            audio20_control_range_4_n_t(2) range = {
-                .wNumSubRanges = tu_htole16(2),
+            audio20_control_range_4_n_t(AUDIO_RATE_COUNT) range = {
+                .wNumSubRanges = tu_htole16(AUDIO_RATE_COUNT),
             };
-            range.subrange[0].bMin = (int32_t)tu_htole32(44100);
-            range.subrange[0].bMax = (int32_t)tu_htole32(44100);
-            range.subrange[0].bRes = 0;
-            range.subrange[1].bMin = (int32_t)tu_htole32(48000);
-            range.subrange[1].bMax = (int32_t)tu_htole32(48000);
-            range.subrange[1].bRes = 0;
+            _Static_assert(sizeof range <= CFG_TUD_AUDIO_CTRL_BUF_SZ, "Clock RANGE exceeds EP0 buffer");
+            for (unsigned i = 0; i < AUDIO_RATE_COUNT; ++i) {
+                range.subrange[i].bMin = (int32_t)tu_htole32(audio_rates[i]);
+                range.subrange[i].bMax = range.subrange[i].bMin;
+            }
 
             const bool queued = tud_audio_buffer_and_schedule_control_xfer(
                 rhport, request, &range, sizeof(range));
             usb_device_logf(
-                "USB rate GET_RANGE values=44100,48000 response=%s\r\n",
+                "USB rate GET_RANGE values=44100,48000,88200,96000 response=%s\r\n",
                 queued ? "queued" : "failed");
             return queued;
         }

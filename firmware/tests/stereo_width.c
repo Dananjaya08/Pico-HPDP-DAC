@@ -20,7 +20,9 @@ static void settle(unsigned percent)
 
 int main(void)
 {
-    for (unsigned rate = 44100; rate <= 48000; rate += 3900) {
+    const unsigned rates[] = {44100, 48000, 88200, 96000};
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
+        const unsigned rate = rates[r];
         peq_init(rate);
         assert(peq_get_width() == 100);
         for (unsigned bypass = 0; bypass <= 1; bypass++) {

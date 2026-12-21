@@ -5,7 +5,7 @@
 
 // Alternate 0 stops the stream. Keep the original packed PCM24 on alt 1.
 enum { PCM_ALT_IDLE = 0, PCM_ALT_24 = 1, PCM_ALT_16 = 2 };
-#define PCM_MAX_FRAMES_PER_PACKET 49u  // 48 kHz plus one frame for feedback
+#define PCM_MAX_FRAMES_PER_PACKET 97u  // 96 kHz plus one frame for feedback
 #define PCM_MAX_PACKET(sample_bytes) (PCM_MAX_FRAMES_PER_PACKET * 2u * (sample_bytes))
 
 static inline uint8_t pcm_sample_bytes(uint8_t alt)

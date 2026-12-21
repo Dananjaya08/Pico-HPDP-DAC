@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define CEILING 0.8912509f  // -1 dBFS, rounded down
-#define MAX_DELAY 48u       // 1 ms at the highest supported rate
+#define MAX_DELAY 96u       // 1 ms at the highest supported rate
 typedef struct { float l, r; } frame_t;
 static frame_t delay[MAX_DELAY];
 static unsigned length, pos;
@@ -30,9 +30,15 @@ uint16_t limiter_take_reduction_cdb(void)
 
 void limiter_reset(uint32_t rate)
 {
-    length = rate == 44100u ? 44u : 48u;
+    length = rate / 1000u;
+    if (!length || length > MAX_DELAY) length = MAX_DELAY;
     // 1 - exp(-1 / (0.100 * rate)). No transcendental calls on Core 1.
-    release = rate == 44100u ? 0.0002267317f : 0.0002083116f;
+    switch (rate) {
+    case 44100u: release = 0.0002267317f; break;
+    case 88200u: release = 0.0001133723f; break;
+    case 96000u: release = 0.0001041612f; break;
+    default: release = 0.0002083116f; break;
+    }
     memset(delay, 0, sizeof delay);
     pos = 0;
     // Opposite peaks of a 20 Hz sine are 25 ms apart. Bridge that gap
@@ -96,8 +102,12 @@ void limiter_process(float *left, float *right)
             if (gain == target) attack_step = 0.0f;
         } else {
             attack_step = 0.0f;
-            if (!hold_left) gain += (target - gain) * release;
-            if (!hold_left && target == 1.0f && gain > 0.9998f) gain = 1.0f;
+            if (!hold_left) {
+                const float next = gain + (target - gain) * release;
+                // At high rates the release increment can round to zero
+                // before reaching unity. Finish once float32 stops advancing.
+                gain = (target == 1.0f && (next == gain || next > 0.9998f)) ? target : next;
+            }
         }
         // Guard the first delayed samples when enabling during a loud passage.
         const float leaving = fmaxf(fabsf(out.l), fabsf(out.r));

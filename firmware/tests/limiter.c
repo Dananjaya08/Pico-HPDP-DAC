@@ -50,7 +50,9 @@ static void check_sustained_tone(unsigned rate, unsigned hz)
 int main(void)
 {
     assert(limiter_get_enabled());
-    for (unsigned rate=44100; rate<=48000; rate+=3900) {
+    const unsigned rates[] = {44100, 48000, 88200, 96000};
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
+        const unsigned rate = rates[r];
         check_sustained_tone(rate, 20);
         check_sustained_tone(rate, 40);
         check_sustained_tone(rate, 100);
