@@ -54,6 +54,9 @@ static int16_t preamp_tenths;
 static _Atomic float requested_gain;
 static float gain_now, gain_target, gain_step;
 static unsigned gain_remaining;
+static atomic_uint requested_balance;
+static float balance_now, balance_target, balance_step;
+static unsigned balance_remaining;
 static atomic_uint requested_width;
 static float width_now, width_target, width_step;
 static unsigned width_remaining;
@@ -200,6 +203,9 @@ void peq_init(uint32_t sample_rate_hz)
     feed_now = feed_target = 0.0f;
     feed_remaining = 0;
     spatial_rate(sample_rate_hz);
+    requested_balance = 100u;
+    balance_now = balance_target = 0.0f;
+    balance_remaining = 0;
     requested_width = 100u;
     width_now = width_target = 1.0f;
     width_remaining = 0;
@@ -256,6 +262,12 @@ void peq_begin_block(void)
         feed_target = feed;
         feed_remaining = PEQ_TRANSITION_FRAMES;
         feed_step = (feed_target - feed_now) / PEQ_TRANSITION_FRAMES;
+    }
+    const float balance = ((int)peq_get_balance() - 100) / 100.0f;
+    if (balance != balance_target) {
+        balance_target = balance;
+        balance_remaining = PEQ_TRANSITION_FRAMES;
+        balance_step = (balance_target - balance_now) / PEQ_TRANSITION_FRAMES;
     }
     const float width = (float)atomic_load_explicit(&requested_width, memory_order_relaxed) / 100.0f;
     if (width != width_target) {
@@ -322,6 +334,18 @@ bool peq_set_crossfeed(uint8_t percent)
 {
     if (percent > 30u) return false;
     atomic_store_explicit(&requested_crossfeed, percent, memory_order_relaxed);
+    return true;
+}
+
+uint8_t peq_get_balance(void)
+{
+    return (uint8_t)atomic_load_explicit(&requested_balance, memory_order_relaxed);
+}
+
+bool peq_set_balance(int position)
+{
+    if (position < 0 || position > 200) return false;
+    atomic_store_explicit(&requested_balance, (unsigned)position, memory_order_relaxed);
     return true;
 }
 
@@ -431,6 +455,13 @@ static inline void output_frame(float l, float r, float *left, float *right)
         l = mid + side;
         r = mid - side;
     }
+    // Apply after the stereo mix so crossfeed cannot refill a muted channel.
+    if (balance_remaining) {
+        balance_now += balance_step;
+        if (--balance_remaining == 0u) balance_now = balance_target;
+    }
+    if (balance_now > 0.0f) l *= 1.0f - balance_now;
+    else if (balance_now < 0.0f) r *= 1.0f + balance_now;
     *left = l;
     *right = r;
 }

@@ -11,15 +11,17 @@
 static bool on=true, held, menu, editor;
 static unsigned volume, contrast, displayed_bits;
 static uint8_t input_bits;
+static bool balance_screen;
 static uint64_t now;
 bool oled_is_present(void){return true;}
 bool oled_set_contrast(uint8_t c){contrast=c;return true;}
 bool oled_set_power(bool b){on=b;return true;}
-void oled_clear(void){menu=editor=false;displayed_bits=0;}
+void oled_clear(void){menu=editor=balance_screen=false;displayed_bits=0;}
 void oled_fill_rect(int x,int y,int w,int h,bool b){}
 void oled_draw_text(int x,int y,const char *s,uint8_t scale,bool inv){
     if(!strcmp(s,"16 BIT")) displayed_bits=16;
     if(!strcmp(s,"24 BIT")) displayed_bits=24;
+    if(!strcmp(s,"CHANNEL BALANCE")) balance_screen=true;
     if(!strcmp(s,"LIGHTS")) menu=true;
     if(!strncmp(s,"BAND ",5)) editor=true;
 }
@@ -46,6 +48,12 @@ int main(void){
     assert(oled_ui_led_percent()==2);
     TAP(BTN_OK);
     assert(editor);
+    for (int i=0;i<7;++i) TAP(BTN_OK);
+    assert(balance_screen && peq_get_balance()==100);
+    TAP(BTN_DOWN);
+    assert(peq_get_balance()==99 && !volume);
+    TAP(BTN_UP);
+    assert(peq_get_balance()==100 && !volume);
     TAP(BTN_BACK);
     assert(!editor);
     press(BTN_OK,850000);

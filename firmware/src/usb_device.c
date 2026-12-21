@@ -752,6 +752,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[17] = peq_get_bass_steps();
         out[18] = 1u; /* Stereo limiter and meter supported */
         out[19] = limiter_get_enabled();
+        out[20] = 1u; /* Channel balance supported */
+        out[21] = peq_get_balance();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -797,8 +799,12 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[12], (uint16_t)peq_get_preamp());
         out[14] = usb_device_pcm_bits();
         out[15] = 1u; /* Active bit depth available, zero when idle */
+        out[16] = peq_get_balance();
         return;
     }
+    case 0x0cu: /* SET_BALANCE */
+        if (peq_set_balance(in[3])) out[3] = 0u;
+        return;
     case 0x0au: /* SET_LIMITER */
         if (in[3] > 1u) return;
         limiter_set_enabled(in[3] != 0u);

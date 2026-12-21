@@ -16,6 +16,7 @@ typedef enum {
     EDIT_Q,
     EDIT_ENABLE,
     EDIT_PREAMP,
+    EDIT_BALANCE,
     EDIT_FIELD_COUNT
 } edit_field_t;
 
@@ -72,6 +73,9 @@ static void adjust_selected(int direction)
         if (band.q < 0.3f) band.q = 0.3f;
         if (band.q > 10.0f) band.q = 10.0f;
         break;
+    case EDIT_BALANCE:
+        if (peq_set_balance(peq_get_balance() + direction)) dirty = true;
+        return;
     case EDIT_PREAMP:
         if (peq_set_preamp(peq_get_preamp() + direction)) dirty = true;
         return;
@@ -193,6 +197,21 @@ static void draw_home(uint8_t bits, uint32_t rate)
     oled_draw_text(1, 54, "OK EQ HOLD OK LIGHTS", 1, false);
 }
 
+static void draw_balance(void)
+{
+    const int value = peq_get_balance() - 100;
+    char label[12] = "CENTER";
+    if (value) snprintf(label, sizeof(label), "%c %d%%", value < 0 ? 'L' : 'R',
+                        value < 0 ? -value : value);
+    oled_draw_text(1, 1, "CHANNEL BALANCE", 1, false);
+    oled_draw_text(28, 14, label, 2, false);
+    oled_fill_rect(12, 37, 101, 1, true);
+    oled_fill_rect(62, 34, 1, 7, true);
+    oled_fill_rect(60 + value / 2, 33, 5, 9, true);
+    oled_draw_text(1, 44, "DOWN LEFT    UP RIGHT", 1, false);
+    oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
+}
+
 static void draw_editor(const peq_band_t *band)
 {
     static const char *const types[] = {"PK", "LS", "HS", "LP", "HP", "BP", "AP"};
@@ -214,6 +233,7 @@ static void draw_editor(const peq_band_t *band)
     snprintf(line, sizeof(line), "Q %u.%02u", q / 100, q % 100);
     oled_draw_text(72, 32, line, 1, edit_field == EDIT_Q);
     draw_preamp(1, 43, edit_field == EDIT_PREAMP);
+    if (edit_field == EDIT_PREAMP) oled_draw_text(82, 43, "OK BAL", 1, false);
     oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
 }
 
@@ -275,12 +295,13 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     // Pick up live app edits without redrawing unchanged screens.
     static int16_t pre;
     static bool enabled;
-    static uint8_t bits;
+    static uint8_t bits, balance;
     static uint32_t rate;
     static peq_band_t previous;
     peq_band_t band;
     if (!peq_get_band(selected_band, &band)) return;
-    if (pre != peq_get_preamp() || enabled != peq_get_enabled() ||
+    if ((editing && edit_field == EDIT_BALANCE && balance != peq_get_balance()) ||
+        pre != peq_get_preamp() || enabled != peq_get_enabled() ||
         bits != usb_device_pcm_bits() || rate != peq_get_sample_rate() ||
         (editing && (previous.type != band.type || previous.enabled != band.enabled ||
                      previous.frequency_hz != band.frequency_hz ||
@@ -288,12 +309,14 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     if (!dirty) return;
 
     previous = band;
+    balance = peq_get_balance();
     pre = peq_get_preamp();
     enabled = peq_get_enabled();
     bits = usb_device_pcm_bits();
     rate = peq_get_sample_rate();
     oled_clear();
     if (lights_open) draw_lights();
+    else if (editing && edit_field == EDIT_BALANCE) draw_balance();
     else if (editing) draw_editor(&band);
     else draw_home(bits, rate);
     dirty = false;

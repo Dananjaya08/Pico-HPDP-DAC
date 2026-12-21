@@ -80,7 +80,8 @@ Start playback and check the OLED or **USB input** in the controller. These show
 3. Watch the clipping warning and reduce preamp when boosting. The graph shows EQ, preamp and bass boost. The warning also accounts for the maximum extra gain from widening. It cannot detect actual clipped samples.
 4. With headphones, set width to 100% and play a recording with a guitar or drums far to one side. Try **Headphone crossfeed** at 15%, then compare with **Crossfeed off**. The opposite ear should hear a little of the low frequencies. Centered vocals should stay centered. Width at 0% already gives mono.
 5. To test **Bass boost**, start with a flat EQ, 100% width, crossfeed off and -6 dB preamp. Try +3 dB, then compare with **Bass off**. The red curve includes the 120 Hz shelf. A disabled control after connection means the firmware lacks support.
-6. Changes apply live. **EQ enabled** and **Flat EQ** leave bass boost, preamp, width and crossfeed alone. Use **Bass off**, **0 dB**, **Reset width** and **Crossfeed off** to reset them separately. Disconnecting keeps settings until reboot. Crossfeed defaults to off and is disabled in the app on older firmware.
+6. Move **Channel balance** toward the ear you want louder. At L 50% the left channel stays unchanged and the right channel plays at half amplitude (about -6 dB). At either end only one output plays. **Center balance** restores both. Balance follows width and crossfeed, stays active during EQ bypass and is applied before the limiter. The EQ graph shows the response before balance.
+7. Changes apply live. **EQ enabled** and **Flat EQ** leave bass boost, preamp, width and crossfeed alone. Use **Bass off**, **0 dB**, **Reset width** and **Crossfeed off** to reset them separately. Disconnecting keeps settings until reboot. Crossfeed defaults to off and is disabled in the app on older firmware.
 
 ## OLED and buttons
 
@@ -94,7 +95,7 @@ Start playback and check the OLED or **USB input** in the controller. These show
 | OK | Tap for PEQ or hold for Lights | Select the next field |
 | BACK | Toggle EQ bypass | Return home |
 
-The host controls volume. The OLED shows the requested direction, and **USB BUSY** means the key could not be sent. The editor skips gain for filters without a gain setting.
+The host controls volume. The OLED shows the requested direction, and **USB BUSY** means the key could not be sent. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. OK cycles back to band selection. BACK goes home. The connected app picks up changes on its next status poll.
 
 ### Light controls
 

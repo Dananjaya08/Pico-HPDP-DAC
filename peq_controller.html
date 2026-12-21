@@ -55,7 +55,14 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <output id="bassValue" for="bassDSP" style="min-width:58px">0.0 dB</output>
     </label>
     <button id="bassReset" disabled>Bass off</button>
-    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass leaves bass, width and crossfeed active.</small>
+    <label class="toggle">Channel balance
+      <span aria-hidden="true">L</span>
+      <input id="balanceDSP" aria-label="Channel balance" style="width:clamp(130px,16vw,240px)" type="range" min="0" max="200" value="100" disabled>
+      <span aria-hidden="true">R</span>
+      <output id="balanceValue" for="balanceDSP" style="min-width:62px">Center</output>
+    </label>
+    <button id="balanceReset" disabled>Center balance</button>
+    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass leaves bass, width, crossfeed and balance active.</small>
   </section>
   <section class="toolbar" aria-label="Stereo output limiter">
     <label class="toggle"><input id="limitOn" type="checkbox" disabled> Stereo limiter</label>
@@ -83,6 +90,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <li>Drag a graph node to set frequency and gain. Scroll over it to adjust Q. Use the cards for exact values and filter types.</li>
       <li>Try 115% width with a stereo track. Reset width restores 100%. Lower the preamp if the clipping warning appears.</li>
       <li>With headphones and width at 100%, try 15% crossfeed on a track with instruments panned hard left or right. Compare with Crossfeed off.</li>
+      <li>Balance lowers the opposite channel. L 50% halves the right channel amplitude. Center restores both channels. The EQ graph shows the signal before balance.</li>
       <li>For bass boost, start with a flat EQ, 100% width and -6 dB preamp. Try +3 dB and compare with Bass off. Watch the red curve and clipping warning.</li>
       <li>The stereo limiter catches sample peaks after all effects. The meter shows the largest gain reduction since the last update. Lower the preamp if it stays high. Lower playback volume before bypassing.</li>
       <li>Changes are live. Disconnecting leaves them active until the DAC restarts.</li>
@@ -136,7 +144,7 @@ function describeStereo(){
   summary.textContent=image+" · "+blend+(width===0&&feed>0?" (inaudible in mono)":"");
 }
 function dspControl(slider,reset,output,opcode,neutral,format=value=>value+'%'){
-  let busy=false;
+  let busy=false,revision=0;
   function show(value){
     slider.value=value;
     output.textContent=format(value);slider.setAttribute("aria-valuetext",output.textContent);
@@ -144,6 +152,7 @@ function dspControl(slider,reset,output,opcode,neutral,format=value=>value+'%'){
     draw();
   }
   async function change(){
+    ++revision;
     show(Number(slider.value));
     if(busy||slider.disabled||!device)return;
     busy=true;
@@ -160,10 +169,17 @@ function dspControl(slider,reset,output,opcode,neutral,format=value=>value+'%'){
   }
   slider.oninput=change;
   reset.onclick=()=>{slider.value=neutral;change()};
-  return (supported,value)=>{
+  const configure=(supported,value)=>{
     slider.disabled=reset.disabled=!supported;
+    ++revision;
     show(supported?value:neutral);
   };
+  // Ignore telemetry requested before or during a local slider edit.
+  configure.snapshot=()=>busy ? -1 : revision;
+  configure.sync=(value,snapshot)=>{
+    if(!slider.disabled&&!busy&&snapshot===revision&&Number(slider.value)!==value)show(value);
+  };
+  return configure;
 }
 const setWidth=dspControl(widthDSP,widthReset,document.querySelector("#widthValue"),7,100);
 const feedDSP=document.querySelector("#feedDSP"),feedReset=document.querySelector("#feedReset");
@@ -171,6 +187,9 @@ const setFeed=dspControl(feedDSP,feedReset,document.querySelector("#feedValue"),
 const bassDSP=document.querySelector("#bassDSP");
 const setBass=dspControl(bassDSP,document.querySelector("#bassReset"),document.querySelector("#bassValue"),9,0,
   steps=>(steps>0?"+":"")+(steps/2).toFixed(1)+" dB");
+const setBalance=dspControl(document.querySelector("#balanceDSP"),document.querySelector("#balanceReset"),
+  document.querySelector("#balanceValue"),12,100,
+  value=>value===100?"Center":(value<100?"L ":"R ")+Math.abs(value-100)+"%");
 const bassShelf={enabled:true,type:1,frequency_hz:120,gain_db:6,q:Math.SQRT1_2};
 function showPreamp(db){
   preamp.value=db;
@@ -195,7 +214,7 @@ async function changePreamp(){
 preamp.addEventListener("input",changePreamp);
 unity.onclick=()=>{preamp.value=0;changePreamp()};
 function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type}
-async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy;const a=await command(5);document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const a=await command(5);setBalance.sync(a[16],balanceSnapshot);document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
 const limitValue=document.querySelector("#limitValue");
 let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
@@ -240,9 +259,9 @@ limitOn.onchange=async()=>{
   }
 };
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
-async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
+async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",

@@ -12,7 +12,7 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 - On 2026-12-21 the user still heard distortion with the revised limiter and 20 Ω IEMs connected to the line output. Repeat with the PCM5102A feeding a headphone amplifier, compare the same track at matched listening levels and check USB and DMA counters. Keep this open until the source of distortion is isolated.
 
-- The stereo-linked limiter runs after width and before PCM24 conversion. The stream fade follows the delay. At 44.1, 48, 88.2 and 96 kHz the delay is 44, 48, 88 and 96 frames respectively, including in bypass. Two adjacent peak windows cover the delay. Peaks requiring the current gain reduction restart a 26 ms hold to prevent gain recovery between bass peaks. A linked gain ramp attacks within lookahead and returns toward unity with a 100 ms time constant. The final sample guard handles live re-enabling.
+- The stereo-linked limiter runs after width and balance and before PCM24 conversion. The stream fade follows the delay. At 44.1, 48, 88.2 and 96 kHz the delay is 44, 48, 88 and 96 frames respectively, including in bypass. Two adjacent peak windows cover the delay. Peaks requiring the current gain reduction restart a 26 ms hold to prevent gain recovery between bass peaks. A linked gain ramp attacks within lookahead and returns toward unity with a 100 ms time constant. The final sample guard handles live re-enabling.
 - The +10 dB host stress test in `firmware/tests/limiter.c` measures residual RMS relative to the fitted sine after one second of settling. At 48 kHz the 40 Hz result dropped from 2.08482% to 0.00004% with the release hold. These digital results exclude the DAC and connected load. Retest music through a headphone amplifier.
 - Host tests cover delay, linked gain, ceiling, release, meter windows, bypass and combined processing at all four rates. Check live sound, USB rate changes, Core 1 load, maximum IRQ time and underruns on the board before marking this stage verified.
 
@@ -68,9 +68,13 @@ Windows USB playback, 150 MHz system clock, firmware `9173728-dirty` before the 
 
 Both runs started and ended with a since-boot IRQ peak of 464 us. The tests cannot attribute that peak to a particular rate. The 96 kHz correction approached the 400 ppm limit. Check sustained feedback and live slider changes during a longer run. The logs do not establish DSP settings, analog quality or coverage of the two high-rate PCM16 formats.
 
+## V2 candidate
+
+- Evaluate 15-band PEQ at 96 kHz with all DSP active and live slider changes. Check worst-case DMA timing as well as average load. Keep V1 at 10 bands and include a version and band count in the preset format.
+
 ## Next steps
 
-- Add live channel balance before preset storage.
+- Channel balance is on the development branch. Core 1 ramps the signed position over 128 frames after stereo processing and before linked limiting. Check left/right output, center reset, OLED to app synchronization and 96 kHz timing on hardware before merging.
 - Design the OLED and controller preset screens together. Plan for named slots, a clear active preset and unsaved edits, save/recall, overwrite confirmation and restoring settings after power loss. Include balance with PEQ and the other DSP settings.
 
 

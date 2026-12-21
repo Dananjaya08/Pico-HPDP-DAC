@@ -44,6 +44,10 @@ uint8_t peq_get_bass_steps(void);
 bool peq_set_bass_steps(uint8_t steps);
 
 // Stereo width is independent of EQ bypass. 100% is transparent.
+// 0 = left only, 100 = center, 200 = right only.
+uint8_t peq_get_balance(void);
+bool peq_set_balance(int position);
+
 uint8_t peq_get_width(void);
 bool peq_set_width(uint8_t percent);
 
