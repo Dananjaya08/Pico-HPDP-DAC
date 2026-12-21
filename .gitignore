@@ -1,6 +1,8 @@
 ﻿/old pico project/
 /dspi-base/
 /win app inspiration/
+# Original camera files may include GPS data. Publish only reviewed copies.
+/screenshot/
 /firmware/build/
 **/__pycache__/
 *.uf2

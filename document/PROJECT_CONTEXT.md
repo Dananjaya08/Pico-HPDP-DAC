@@ -1,4 +1,4 @@
-﻿# RP2350 USB DAC with DSP — Project Context
+﻿# Pico HPDP DAC (High Performance Digital Processing) — Project Context
 
 ## Project goal
 
@@ -84,7 +84,7 @@ The selected UAC mode should be stored persistently. Changing modes will normall
 
 ## Repository context
 
-- Active project: https://github.com/Dananjaya08/pico-dac-
+- Earlier RP2350 prototype [pico-dac-](https://github.com/Dananjaya08/pico-dac-)
 - Earlier ESP32-S3 project, abandoned after MCU limitations: https://github.com/Dananjaya08/HIFI-Dac
 - Reference: https://github.com/td2sk/pico-dac2 — RP2040/RP2350 USB DAC example with UAC2, PCM5102A target, and a placeholder HID control interface.
 - Reference: https://github.com/WeebLabs/DSPi — RP2040/RP2350 audio DSP firmware with USB audio, I2S output, 10-band PEQ, presets, and additional processing features.

@@ -60,7 +60,7 @@ int main(void)
     const bool i2s_started = i2s_tone_init();
     multicore_launch_core1(audio_dsp_core1_task);
     if (i2s_started) {
-        usb_device_logf("Pico DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
+        usb_device_logf("Pico HPDP DAC USB and I2S tone initialized fw=%s\r\n", FW_GIT_SHA);
     } else {
         usb_device_logf(
             "I2S initialization failed: clk_sys=%" PRIu32

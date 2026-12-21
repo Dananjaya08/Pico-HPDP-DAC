@@ -1,4 +1,5 @@
-"""Follow the Pico DAC debug port across resets and UF2 flashes."""
+# SPDX-License-Identifier: GPL-3.0-only
+"""Follow the Pico HPDP DAC debug port across resets and UF2 flashes."""
 
 import time
 
@@ -24,14 +25,14 @@ def follow(port):
 
 
 def main():
-    print("Pico DAC logs | Leave open during flashing. Press Ctrl+C to stop.")
+    print("Pico HPDP DAC logs | Leave open during flashing. Press Ctrl+C to stop.")
     previous = None
     while True:
         try:
             matches = [p.device for p in list_ports.comports()
                        if (p.vid, p.pid) == DAC_ID]
             if not matches:
-                status = "Waiting for Pico DAC USB..."
+                status = "Waiting for Pico HPDP DAC USB..."
             elif len(matches) > 1:
                 status = "Multiple matching ports. Connect one DAC at a time."
             else:

@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pico DAC | Parametric EQ</title>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<title>Pico HPDP DAC | Parametric EQ</title>
 <style>
 :root{color-scheme:dark;--bg:#101010;--panel:#191919;--line:#393939;--text:#f2f2f2;--muted:#9a9a9a;--red:#d10a32;--green:#91e391}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 "Segoe UI",Arial,sans-serif}
@@ -24,7 +25,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
-<header><strong>PICO DAC</strong><span>PARAMETRIC EQUALIZER</span></header>
+<header><strong title="High Performance Digital Processing">PICO HPDP DAC</strong><span>PARAMETRIC EQUALIZER</span></header>
 <main>
   <div class="toolbar">
     <button id="connect" class="primary">Connect HID</button>
@@ -77,7 +78,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
   <section id="bands" class="bands" aria-label="Ten parametric equalizer bands"></section>
   <details><summary>How to use the controller</summary>
     <ol>
-      <li>Start at low host volume. Click Connect HID and select Pico DAC. After flashing, refresh with Ctrl+F5 first.</li>
+      <li>Start at low host volume. Click Connect HID and select Pico HPDP DAC. After flashing, refresh with Ctrl+F5 first.</li>
       <li>Drag a graph node to set frequency and gain. Scroll over it to adjust Q. Use the cards for exact values and filter types.</li>
       <li>Try 115% width with a stereo track. Reset width restores 100%. Lower the preamp if the clipping warning appears.</li>
       <li>With headphones and width at 100%, try 15% crossfeed on a track with instruments panned hard left or right. Compare with Crossfeed off.</li>
@@ -239,7 +240,7 @@ limitOn.onchange=async()=>{
 };
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
 async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
-async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
+async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
 async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[

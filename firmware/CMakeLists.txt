@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 cmake_minimum_required(VERSION 3.13)
 
 set(PICO_BOARD waveshare_rp2350_plus_16mb CACHE STRING "Pico board" FORCE)
@@ -98,6 +99,7 @@ pico_generate_pio_header(pico_dac_stage3a ${CMAKE_CURRENT_LIST_DIR}/src/i2s_tone
 pico_enable_stdio_uart(pico_dac_stage3a 0)
 pico_enable_stdio_usb(pico_dac_stage3a 0)
 pico_set_binary_type(pico_dac_stage3a copy_to_ram)
+pico_set_program_name(pico_dac_stage3a "Pico HPDP DAC")
 pico_add_extra_outputs(pico_dac_stage3a)
 
 message(STATUS "Pico SDK version: ${PICO_SDK_VERSION_STRING}")

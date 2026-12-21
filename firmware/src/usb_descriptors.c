@@ -89,11 +89,11 @@ _Static_assert(
 
 static char const * const string_descriptors[] = {
     "",
-    "Pico DAC",
-    "Pico DAC USB audio development",
+    "Pico HPDP DAC",
+    "Pico HPDP DAC",
     "PICO-DAC-LOCAL",
-    "Pico DAC CDC",
-    "Pico DAC PEQ HID",
+    "Pico HPDP DAC CDC",
+    "Pico HPDP DAC PEQ HID",
 };
 
 static uint16_t string_descriptor_buffer[32];

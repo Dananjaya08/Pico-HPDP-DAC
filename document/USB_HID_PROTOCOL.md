@@ -1,4 +1,4 @@
-# Pico DAC PEQ Raw HID protocol
+# Pico HPDP DAC PEQ Raw HID protocol
 
 The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Firmware diagnostics are sent through the CDC-ACM COM port; UART stdio is disabled.
 
@@ -66,7 +66,7 @@ To test without the app, use Chrome or Edge on Windows, open DevTools on a secur
 
 ```js
 const [dac] = await navigator.hid.requestDevice({
-  filters: [{ vendorId: 0xCAFE, productId: 0xDACC }]
+  filters: [{ vendorId: 0xCAFE, productId: 0xDACC, usagePage: 0xFF00 }]
 });
 await dac.open();
 dac.addEventListener("inputreport", event => {

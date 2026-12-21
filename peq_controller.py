@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Serve the WebHID PEQ controller on localhost and open it in the browser."""
 
 from functools import partial
@@ -18,7 +19,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
 def main():
     handler = partial(QuietHandler, directory=str(ROOT))
     server = ThreadingHTTPServer(("127.0.0.1", 8765), handler)
-    print(f"Pico DAC PEQ controller: {PAGE}")
+    print(f"Pico HPDP DAC PEQ controller: {PAGE}")
     print("Leave this window open while using the page. Press Ctrl+C to stop.")
     webbrowser.open(PAGE)
     try:
