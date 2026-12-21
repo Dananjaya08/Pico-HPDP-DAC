@@ -6,6 +6,9 @@ A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshar
 
 **Development build** · UAC2 · 24-bit stereo · 44.1 and 48 kHz · USB audio, control and logs over one cable
 
+> [!WARNING]
+> **Temporary USB IDs.** This firmware uses VID `0xCAFE` and PID `0xDACC` for development. Other devices may share these IDs, so the controller or log monitor could connect to the wrong device. Before distributing compiled firmware or shipping hardware, [replace both IDs with an authorized pair](#usb-identifiers-and-distribution).
+
 [Wiring](#hardware-and-wiring) · [Build and flash](#build-and-flash) · [Windows controller](#using-the-control-app-on-windows) · [OLED controls](#oled-and-buttons) · [Roadmap](document/ROADMAP.md) | [GPLv3](#license)
 
 ![Pico DAC controller connected at 48 kHz with ten EQ nodes and a combined response curve](document/images/controller.png)
