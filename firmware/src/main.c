@@ -65,6 +65,7 @@ int main(void)
     }
 
     peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
+    preset_flash_init();
     presets_init();
     peq_publish_core0();
     system_monitor_init();
@@ -130,7 +131,14 @@ int main(void)
         buttons_poll(now_us);
         oled_ui_update(now_us, buttons_take_pressed_mask());
         peq_publish_core0();
-        presets_poll(now_us, usb_device_pcm_bits() != 0);
+        static uint64_t save_started;
+        enum preset_event event = presets_poll(now_us);
+        if (event == SAVE_STARTED) save_started = now_us;
+        if (event == SAVE_VERIFIED || event == SAVE_FAILED) {
+            usb_device_logf("preset_write=%s elapsed_us=%u pcm_bits=%u\r\n",
+                            event == SAVE_VERIFIED ? "verified" : "failed",
+                            (unsigned)(now_us - save_started), (unsigned)usb_device_pcm_bits());
+        }
         oled_flush_step();
         ui_us += time_us_32() - (uint32_t)now_us;
         system_monitor_update();

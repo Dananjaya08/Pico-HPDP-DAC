@@ -3,6 +3,7 @@
 #include "peq.h"
 #include "limiter.h"
 #include <math.h>
+#include <stdatomic.h>
 #include <string.h>
 
 // Little-endian v1. One page per slot with capacity for 15 bands.
@@ -38,6 +39,13 @@ static unsigned sector;
 static uint8_t revision, storage;
 static uint64_t due;
 static bool blocked;
+// Only Core 0 edits bank. The worker owns snapshot from READY through completion.
+enum writer_state { IDLE, READY, VERIFIED, FAILED };
+static atomic_uint writer;
+static bank_t snapshot;
+static unsigned destination;
+static bool changed;
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Audio worker needs lock-free status");
 static const char *const names[FACTORY_COUNT] = {
     "Flat", "Bass Boost", "Vocal", "Treble Boost", "V-Shape", "Warm", "Acoustic", "Gaming"
 };
@@ -153,6 +161,8 @@ void presets_init(void)
             found=true;
         }
     }
+    atomic_init(&writer, IDLE);
+    changed=false;
     revision=0;
     storage=blocked ? PRESET_ERROR : 0;
     due=0;
@@ -162,22 +172,38 @@ void presets_init(void)
 static void queue_write(void)
 {
     storage = blocked ? PRESET_ERROR : PRESET_PENDING;
+    changed = !blocked;
     due = 0;
 }
 
-void presets_poll(uint64_t now, bool streaming)
+enum preset_event presets_poll(uint64_t now)
 {
-    if (storage != PRESET_PENDING) return;
-    if (streaming) { due=0; return; }
-    if (!due) due=now+1000000u;
-    if (now < due) return;
-    const unsigned next = (sector+1u)%16;
+    if (storage != PRESET_PENDING) return SAVE_NONE;
+    if (changed && !due) due = now + 1000000u;
+    unsigned state = atomic_load_explicit(&writer, memory_order_acquire);
+    if (state == READY) return SAVE_NONE;
+    if (state == VERIFIED || state == FAILED) {
+        atomic_store_explicit(&writer, IDLE, memory_order_relaxed);
+        if (state == VERIFIED) sector = destination;
+        // An edit during erase/program needs its own bank, even after a failure.
+        if (!changed) storage = state == VERIFIED ? 0 : PRESET_ERROR;
+        return state == VERIFIED ? SAVE_VERIFIED : SAVE_FAILED;
+    }
+    if (!changed || now < due) return SAVE_NONE;
+    destination = (sector + 1u) % 16;
     ++bank.sequence;
-    bank.crc=checksum(&bank);
-    if (preset_write_sector(next,&bank,sizeof bank)) {
-        storage=0;
-        sector=next;
-    } else storage=PRESET_ERROR;
+    snapshot = bank;
+    changed = false;
+    atomic_store_explicit(&writer, READY, memory_order_release);
+    return SAVE_STARTED;
+}
+
+void presets_worker_core1(void)
+{
+    if (atomic_load_explicit(&writer, memory_order_acquire) != READY) return;
+    snapshot.crc = checksum(&snapshot);
+    bool ok = preset_write_sector(destination, &snapshot, sizeof snapshot);
+    atomic_store_explicit(&writer, ok ? VERIFIED : FAILED, memory_order_release);
 }
 
 uint8_t presets_active(void) { return bank.active; }

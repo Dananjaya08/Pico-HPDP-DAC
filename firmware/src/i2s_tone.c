@@ -10,6 +10,7 @@
 #include "audio_ring.h"
 #include "i2s_audio.h"
 #include "peq.h"
+#include "presets.h"
 #include "limiter.h"
 #include "system_monitor.h"
 #include "i2s_tone.pio.h"
@@ -434,6 +435,7 @@ void audio_dsp_core1_task(void)
         const uint32_t work_started_us = time_us_32();
         const uint32_t irq_started_us = system_monitor_core1_irq_total_us();
         i2s_tone_poll();
+        presets_worker_core1();
         const uint32_t elapsed_us = time_us_32() - work_started_us;
         const uint32_t irq_elapsed_us =
             system_monitor_core1_irq_total_us() - irq_started_us;

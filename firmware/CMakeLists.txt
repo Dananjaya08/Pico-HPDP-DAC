@@ -113,6 +113,10 @@ pico_enable_stdio_uart(pico_dac_stage3a 0)
 pico_enable_stdio_usb(pico_dac_stage3a 0)
 pico_set_binary_type(pico_dac_stage3a copy_to_ram)
 pico_set_program_name(pico_dac_stage3a "Pico HPDP DAC")
+# Keep the RP2350-E10 workaround block one sector below the 64 KiB preset ring.
+if (PICO_RP2350_A2_SUPPORTED)
+    set_property(TARGET pico_dac_stage3a PROPERTY PICOTOOL_EXTRA_UF2_ARGS "--abs-block;0x10feff00")
+endif()
 pico_add_extra_outputs(pico_dac_stage3a)
 
 # Keep the two flashable images together, outside the build internals.

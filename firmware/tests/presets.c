@@ -18,8 +18,11 @@ static void boot(void)
 
 static void flush(void)
 {
-    presets_poll(1,false);
-    presets_poll(1000001,false);
+    assert(presets_poll(1)==SAVE_NONE);
+    assert(presets_poll(1000001)==SAVE_STARTED);
+    presets_worker_core1();
+    presets_worker_core1();
+    assert(presets_poll(1000002)==(interrupted ? SAVE_FAILED : SAVE_VERIFIED));
 }
 
 int main(void)
@@ -51,11 +54,13 @@ int main(void)
     assert(presets_flags()&PRESET_EDITED);
     assert(presets_action(PRESET_SAVE,8,"Test"));
     presets_set_lights(2,1);
-    presets_poll(1,false);
-    presets_poll(2000000,true);
-    presets_poll(3000000,false);
+    assert(presets_poll(1)==SAVE_NONE);
+    assert(presets_poll(1000000)==SAVE_NONE);
+    assert(presets_poll(1000001)==SAVE_STARTED);
     assert(!writes && presets_flags()==PRESET_PENDING);
-    presets_poll(4000000,false);
+    assert(presets_poll(2000000)==SAVE_NONE);
+    presets_worker_core1();
+    assert(presets_poll(2000001)==SAVE_VERIFIED);
     assert(writes==1 && !presets_flags());
     peq_set_preamp(50);
     presets_action(PRESET_RENAME,8,"Renamed");
@@ -89,5 +94,25 @@ int main(void)
     flush();
     boot();
     assert(!presets_active() && !*presets_name(17) && limiter_get_enabled());
-    puts("Preset round trips, permissions, idle delay, corruption, interrupted save and rotation passed");
+    // Queue a second save while the first snapshot is owned by Core 1.
+    assert(presets_action(PRESET_SAVE,8,"First"));
+    assert(presets_poll(1)==SAVE_NONE);
+    assert(presets_poll(1000001)==SAVE_STARTED);
+    assert(presets_action(PRESET_RENAME,8,"Second"));
+    assert(presets_poll(1000010)==SAVE_NONE);
+    presets_worker_core1();
+    assert(presets_poll(1000020)==SAVE_VERIFIED);
+    assert(presets_flags()==PRESET_PENDING);
+    presets_set_lights(1,2);
+    assert(presets_poll(1800000)==SAVE_NONE);
+    assert(presets_poll(2799999)==SAVE_NONE);
+    assert(presets_poll(2800000)==SAVE_STARTED);
+    presets_worker_core1();
+    assert(presets_poll(2800001)==SAVE_VERIFIED);
+    assert(!presets_flags());
+    boot();
+    assert(!strcmp(presets_name(8),"Second"));
+    presets_lights(&led,&screen);
+    assert(led==1 && screen==2);
+    puts("Preset round trips, debounce, worker handoff, corruption, interrupted save and rotation passed");
 }
