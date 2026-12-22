@@ -4,9 +4,8 @@
 #include <string.h>
 
 #define CEILING 0.8912509f  // -1 dBFS, rounded down
-#define MAX_DELAY 96u       // 1 ms at the highest supported rate
 typedef struct { float l, r; } frame_t;
-static frame_t delay[MAX_DELAY];
+static frame_t delay[LIMITER_MAX_DELAY];
 static unsigned length, pos;
 static unsigned hold_frames, hold_left;
 static float gain, attack_step, release, previous_peak, current_peak;
@@ -30,8 +29,7 @@ uint16_t limiter_take_reduction_cdb(void)
 
 void limiter_reset(uint32_t rate)
 {
-    length = rate / 1000u;
-    if (!length || length > MAX_DELAY) length = MAX_DELAY;
+    length = limiter_delay_frames(rate);
     // 1 - exp(-1 / (0.100 * rate)). No transcendental calls on Core 1.
     switch (rate) {
     case 44100u: release = 0.0002267317f; break;

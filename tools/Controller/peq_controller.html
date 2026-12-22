@@ -22,6 +22,13 @@ dialog{background:var(--panel);color:var(--text);width:min(420px,92vw);border:1p
 dialog::backdrop{background:#000a}
 dialog h2{margin:0;font-size:18px}
 dialog form{display:flex;flex-wrap:wrap;gap:8px}
+#library{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:12px 14px;margin-bottom:14px}
+#library .toolbar{margin:0;gap:8px}#library select,#slotName{background:var(--bg);border:1px solid #505050;color:inherit;font:inherit;border-radius:5px;padding:9px}
+#library .presetHeading{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+#library small{display:block;color:#c2c2c2;margin-top:9px}#library #remove{color:#ff94a7}
+#directMode[aria-pressed="true"]{background:#97efd0;color:#0c261e;border-color:#97efd0}
+#directNote{display:block;padding:12px 16px;margin:10px 0;border-left:3px solid #97efd0;background:#142923;color:#c9f8e7;font-size:14px}
+#directNote[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -29,6 +36,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
 <main>
   <div class="toolbar">
     <button id="connect" class="primary">Connect HID</button>
+    <button id="directMode" disabled aria-pressed="false" aria-describedby="directHelp">Direct Mode</button>
     <label class="toggle"><input id="eqEnabled" type="checkbox" checked> EQ enabled</label>
     <button id="flat">Flat EQ</button>
     <label class="toggle">Preamp
@@ -39,6 +47,21 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     <span id="headroom" style="color:#ffb06a"></span>
     <span class="spacer"></span><span id="status" class="status">Not connected</span>
   </div>
+  <output id="directNote" aria-live="polite" hidden></output>
+  <section id="library" hidden aria-label="Preset library">
+    <div class="presetHeading"><strong>PRESETS</strong><output id="presetLabel" aria-live="polite"></output></div>
+    <div class="toolbar">
+      <select id="slot" aria-label="Preset slot"></select>
+      <button id="recall">Load</button>
+      <input id="slotName" aria-label="User preset name" maxlength="16" size="16" placeholder="User preset name">
+      <button class="primary" id="store">Save</button>
+      <button id="rename">Rename</button><button id="remove">Delete</button>
+      <span class="spacer"></span>
+      <button id="importSound">Import JSON</button><button id="exportSound">Export live</button>
+      <input hidden type="file" id="importFile" accept=".json,application/json">
+    </div>
+    <small>Select a user slot to save the current sound. Wait for Stored before unplugging. Older firmware may require stopping playback. * marks edits outside the saved preset.</small>
+  </section>
   <section class="toolbar" aria-label="Stereo DSP">
     <label class="toggle">Stereo width
       <input id="widthDSP" style="width:clamp(130px,20vw,280px)" type="range" min="0" max="150" value="100" disabled>
@@ -62,7 +85,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <output id="balanceValue" for="balanceDSP" style="min-width:62px">Center</output>
     </label>
     <button id="balanceReset" disabled>Center balance</button>
-    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass leaves bass, width, crossfeed and balance active.</small>
+    <small style="flex-basis:100%"><strong id="stereoSummary">Connect to read stereo settings</strong> · EQ bypass skips only the ten EQ bands.</small>
   </section>
   <section class="toolbar" aria-label="Stereo output limiter">
     <label class="toggle"><input id="limitOn" type="checkbox" disabled> Stereo limiter</label>
@@ -96,8 +119,13 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <li>Changes are live. Disconnecting leaves them active until the DAC restarts.</li>
     </ol>
   </details>
+  <details><summary>EQ bypass vs. Direct Mode</summary>
+    <p><strong>EQ bypass</strong> skips only the ten EQ bands. Preamp, bass boost, crossfeed, stereo width, balance and limiter still follow your settings.</p>
+    <p id="directHelp"><strong>Direct Mode — No MSG added. 🧂</strong> This skips all of Micin DSP, including the preamp and limiter. Your settings return when you switch back. Direct Mode starts off at power-up. Your phone or PC can still adjust the sound.</p>
+    <p>Turn down the host volume before switching to Direct Mode. Bypassing a negative preamp setting or the limiter can make playback louder.</p>
+  </details>
   <details><summary>USB HID packet log</summary><div id="log"></div></details>
-  <footer>Ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, or all-pass filters · live HID updates · settings are volatile until preset storage is added.</footer>
+  <footer>Ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, or all-pass filters · live HID updates · save to a user preset to keep edits on supported firmware.</footer>
 </main>
 <dialog id="cutoff" aria-labelledby="cutTitle">
   <h2 id="cutTitle"></h2>
@@ -213,8 +241,38 @@ async function changePreamp(){
 }
 preamp.addEventListener("input",changePreamp);
 unity.onclick=()=>{preamp.value=0;changePreamp()};
-function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type}
-async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const a=await command(5);setBalance.sync(a[16],balanceSnapshot);document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+function encodeBand(a,i,b){a[3]=i;setU32(a,4,Math.round(b.frequency_hz));setU16(a,8,Math.round(b.gain_db*100));setU16(a,10,Math.round(b.q*1000));a[12]=b.enabled?1:0;a[13]=b.type;if(catalog.length){a[14]=1;setU32(a,15,Math.round(b.frequency_hz*100))}}
+const directButton=document.querySelector("#directMode"), directNote=document.querySelector("#directNote");
+let directSupported=false, directBusy=false, directRevision=0;
+function showDirect(mode){
+  const active=mode===3, switching=mode===1||mode===2;
+  directButton.disabled=!directSupported||directBusy||switching;
+  directButton.setAttribute("aria-pressed",String(active));
+  directButton.textContent=switching?"Switching...":active?"Direct Mode ON":"Direct Mode";
+  directButton.title=directSupported?"Bypass all DSP, including the limiter":"Connect a DAC with Direct Mode firmware";
+  directNote.hidden=!mode;
+  directNote.textContent=switching?"Switching audio paths...":active?
+    "No MSG added. All DSP is bypassed, including the limiter. The graph and controls preview what you will hear when you restore DSP.":"";
+}
+directButton.addEventListener("click",async()=>{
+  if(!device||directButton.disabled)return;
+  const enable=directButton.getAttribute("aria-pressed")!=="true";
+  if(!confirm("Lower host volume first. Output may get louder.\n\n"+(enable?
+    "Enable Direct Mode and bypass all DSP, including the limiter?":"Restore DSP with the current settings?")))return;
+  const revision=++directRevision;
+  directBusy=directButton.disabled=true;
+  try {
+    const reply=await command(0x0d,r=>r[3]=Number(enable));
+    if(revision===directRevision)showDirect(reply[4]);
+  }catch(e){status(e.message,"bad")}
+  finally{
+    if(revision===directRevision){
+      directBusy=false;
+      setTimeout(pollTelemetry,180);
+    }
+  }
+});
+async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const version=directRevision,a=await command(5);if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);await syncPreset(a);document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
 const limitValue=document.querySelector("#limitValue");
 let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
@@ -258,10 +316,127 @@ limitOn.onchange=async()=>{
     if(rev===limitRevision)limitOn.disabled=false;
   }
 };
+const library=document.querySelector("#library"),slot=document.querySelector("#slot");
+const presetLabel=document.querySelector("#presetLabel"),slotName=document.querySelector("#slotName");
+let catalog=[],activeSlot=0,catalogRevision=-1,presetBusy=false;
+const presetButtons=Array.from(library.querySelectorAll("button"));
+function slotControls(){
+  const id=Number(slot.value),custom=id>=8,used=!!catalog[id];
+  slotName.disabled=!custom;
+  slotName.value=custom?(catalog[id]||"Custom "+String(id-7).padStart(2,"0")):"";
+  for(const b of presetButtons){
+    b.disabled=b.id==="recall"?!used:b.id==="store"?!custom:
+      ["rename","remove"].includes(b.id)?!custom||!used:false;
+  }
+}
+slot.onchange=slotControls;
+function showPreset(id,flags){
+  activeSlot=id;
+  const text=flags&2?"Flash error - changes in RAM only":flags&1?"Pending - wait for Stored":flags&4?"Save to keep edits":"Stored";
+  presetLabel.textContent=(catalog[id]||"Flat")+(flags&4?" * Unsaved edits":"")+" / "+text;
+  presetLabel.style.color=flags?"#ffb06a":"var(--green)";
+}
+async function refreshLibrary(count){
+  library.hidden=!count;
+  if(!count){catalog=[];catalogRevision=-1;return}
+  const names=[];
+  let reply;
+  for(let i=0;i<count;i++){
+    reply=await command(16,a=>a[3]=i);
+    names.push(new TextDecoder().decode(reply.slice(8,24)).split("\0")[0]);
+  }
+  catalog=names;catalogRevision=reply[6];
+  slot.replaceChildren();
+  for(const [label,start,end] of [["Factory",0,8],["My presets",8,count]]){
+    const group=document.createElement("optgroup");group.label=label;
+    for(let i=start;i<end;i++){
+      const prefix=i<8?"Factory ":"User ";
+      group.append(new Option(prefix+String(i-start+1).padStart(2,"0")+"  /  "+(names[i]||"Empty"),i));
+    }
+    slot.append(group);
+  }
+  slot.value=String(reply[4]);slotControls();showPreset(reply[4],reply[5]);
+}
+async function syncPreset(a){
+  if(!catalog.length||presetBusy)return;
+  if(a[19]!==catalogRevision){
+    if(!sending&&!preBusy&&!limitWriting&&!dirtyBands.size)await loadState();
+  }else showPreset(a[17],a[18]);
+}
+function checkName(name){
+  if(!/^[ -~]{1,16}$/.test(name)||!name.trim())throw Error("Use 1-16 printable English characters.");
+  return name.trim();
+}
+async function withLibrary(action){
+  if(!device||presetBusy)return;
+  if(sending||preBusy||limitWriting||dirtyBands.size||[...pending.values()].some(p=>[3,4,6,7,8,9,10,12].includes(p.op))){
+    status("Finish the current edit and try again.","bad");return;
+  }
+  presetBusy=true;
+  const main=document.querySelector("main");
+  main.inert=true;
+  try{await action()}
+  catch(e){status(e.message,"bad");log("ERR ",e.message)}
+  finally{main.inert=false;presetBusy=false}
+}
+async function slotAction(op){
+  const id=Number(slot.value),label=slot.selectedOptions[0].text;
+  const state=await command(16,a=>a[3]=id);
+  if(state[6]!==catalogRevision){await loadState();throw Error("Preset list changed. Choose the slot again.")}
+  const name=op===18||op===19?checkName(slotName.value):"";
+  if(op===17&&(state[5]&4)&&!confirm("Discard unsaved edits and load "+label+"?"))return;
+  if(op===18&&catalog[id]&&!confirm("Overwrite "+label+" with the current sound?"))return;
+  if(op===20&&!confirm("Delete "+label+"?"+(id===activeSlot?" This restores Flat and discards edits.":"")))return;
+  await command(op,a=>{a[3]=id;a.set(new TextEncoder().encode(name),4)});
+  await loadState();
+}
+for(const [id,op] of Object.entries({recall:17,store:18,rename:19,remove:20})){
+  document.getElementById(id).onclick=()=>withLibrary(()=>slotAction(op));
+}
+async function exportSound(){
+  const a=await command(1),sound={version:1,name:catalog[activeSlot],eq:a[4],preampTenths:getI16(a,10),
+    width:a[13],crossfeed:a[15],bassSteps:a[17],limiter:a[19],balance:a[21],bands:[]};
+  for(let i=0;i<10;i++){
+    const b=await command(2,p=>p[3]=i);
+    sound.bands.push({type:b[14],frequency_hz:(getU32(b,15)/100||getU32(b,5)),gain_db:getI16(b,9)/100,q:getU16(b,11)/1000,enabled:!!b[13]});
+  }
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(sound,null,2)],{type:"application/json"}));
+  link.download="HPDP-"+sound.name.replace(/[^a-z0-9_-]/gi,"_")+".json";
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+}
+function validateSound(s){
+  const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+  const decimal=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+  if(s?.version!==1||!integer(s.eq,0,1)||!integer(s.preampTenths,-240,120)||
+     !integer(s.width,0,150)||!integer(s.crossfeed,0,30)||!integer(s.bassSteps,0,12)||
+     !integer(s.limiter,0,1)||!integer(s.balance,0,200)||!Array.isArray(s.bands)||s.bands.length!==10||
+     !s.bands.every(b=>integer(b?.type,0,6)&&decimal(b.frequency_hz,20,21608.99)&&decimal(b.gain_db,-12,12)&&
+        decimal(b.q,0.3,10)&&typeof b.enabled==="boolean"))throw Error("Invalid HPDP preset file");
+}
+async function importSound(file){
+  if(file.size>32768)throw Error("Preset file too large");
+  const s=JSON.parse(await file.text());validateSound(s);
+  if(!confirm("Replace live settings with this file? Lower playback volume first. Save to a user slot to keep it."))return;
+  try{
+    await command(6,a=>setU16(a,3,-240));
+    for(let i=0;i<10;i++)await command(3,a=>encodeBand(a,i,s.bands[i]));
+    for(const [op,value] of [[4,s.eq],[7,s.width],[8,s.crossfeed],[9,s.bassSteps],[10,s.limiter],[12,s.balance]])
+      await command(op,a=>a[3]=value);
+    await command(6,a=>setU16(a,3,s.preampTenths));
+  }catch(e){throw Error("Import interrupted. Reload a saved preset before listening. "+e.message)}
+  await loadState();
+  status("Imported live settings. Select a user slot and Save to keep them.","ok");
+}
+document.querySelector("#exportSound").onclick=()=>withLibrary(exportSound);
+const importFile=document.querySelector("#importFile");
+document.querySelector("#importSound").onclick=()=>importFile.click();
+importFile.onchange=()=>{const file=importFile.files[0];importFile.value="";if(file)withLibrary(()=>importSound(file))};
+
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
-async function loadState(){const info=await command(1);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:getU32(a,5),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");log("INFO","Loaded global EQ state and all ten bands");startTelemetry()}
+async function loadState(){const info=await command(1);directSupported=info[23]===1;showDirect(directSupported?info[24]:0);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:(getU32(a,15)/100||getU32(a,5)),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");await refreshLibrary(info[22]);startTelemetry()}
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;clearInterval(telemetryTimer);dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",
@@ -296,7 +471,7 @@ function isShelf(type){return type===1||type===2}
 function usesGain(type){return type===0||isShelf(type)}
 function syncCards(){cards.forEach((c,i)=>{const b=bands[i];c.on.checked=b.enabled;c.type.value=String(b.type);c.el.querySelector(".filter-help").textContent=filterHelp[b.type];c.qLabel.textContent="Q";c.q.min="0.3";c.q.max="10";c.gain.disabled=!usesGain(b.type);c.gainText.style.opacity=usesGain(b.type)?"1":".45";c.gain.value=b.gain_db;c.gainText.textContent=`${b.gain_db>=0?"+":""}${b.gain_db.toFixed(1)} dB`;c.freq.value=String(Math.round(b.frequency_hz));c.freq.max=String(Math.floor(21564));c.q.value=b.q.toFixed(3)})}
 let selected=0;function selectBand(i){selected=i;cards.forEach((c,n)=>c.el.classList.toggle("selected",n===i));draw()}
-function updateBand(i,patch){const b=bands[i];Object.assign(b,patch);b.frequency_hz=Math.round(b.frequency_hz);b.gain_db=Math.round(b.gain_db*100)/100;b.q=Math.round(b.q*1000)/1000;b.frequency_hz=Math.max(20,Math.min(21564,b.frequency_hz));b.gain_db=Math.max(-12,Math.min(12,b.gain_db));b.q=Math.max(.3,Math.min(10,b.q));selectBand(i);syncCards();dirtyBands.add(i);pumpBands()}
+function updateBand(i,patch){const b=bands[i];Object.assign(b,patch);if("frequency_hz" in patch)b.frequency_hz=Math.round(b.frequency_hz);b.gain_db=Math.round(b.gain_db*100)/100;b.q=Math.round(b.q*1000)/1000;b.frequency_hz=Math.max(20,Math.min(21564,b.frequency_hz));b.gain_db=Math.max(-12,Math.min(12,b.gain_db));b.q=Math.max(.3,Math.min(10,b.q));selectBand(i);syncCards();dirtyBands.add(i);pumpBands()}
 async function pumpBands(){if(sending)return;sending=true;while(device&&dirtyBands.size){const i=dirtyBands.values().next().value;dirtyBands.delete(i);const snapshot={...bands[i]};try{await command(3,a=>encodeBand(a,i,snapshot))}catch(e){status(e.message,"bad");log("ERR ",e.message)}}sending=false}
 enabledBox.addEventListener("change",async()=>{if(!device){log("INFO","EQ bypass preview changed locally; connect to apply");draw();return}try{await command(4,a=>a[3]=enabledBox.checked?1:0);draw()}catch(e){status(e.message,"bad")}});
 document.querySelector("#connect").addEventListener("click",connect);

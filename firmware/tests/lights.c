@@ -3,8 +3,13 @@
 #include "oled.h"
 #include "buttons.h"
 #include "peq.h"
+#include "direct.h"
 #include "presets.h"
 #include "usb_device.h"
+// Keep test assertions and the setup calls inside them in optimized builds.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
@@ -136,5 +141,17 @@ int main(void){
     TAP(BTN_BACK);
     assert(!peq_get_enabled());
     assert(media_attempts==5);
-    puts("Volume, track navigation, lights, presets and wake controls passed");
+    press(BTN_BACK,850000);
+    for(int i=0;i<9;i++) TAP(BTN_UP);
+    TAP(BTN_OK);
+    assert(!direct_status());
+    TAP(BTN_BACK);
+    TAP(BTN_OK);
+    TAP(BTN_OK);
+    assert(direct_status()==1);
+    press(BTN_BACK,850000);
+    TAP(BTN_OK);
+    TAP(BTN_OK);
+    assert(!direct_status() && presets_active()==8 && !peq_get_enabled());
+    puts("Volume, tracks, lights, presets, Direct confirmation and wake controls passed");
 }

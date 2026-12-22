@@ -1,0 +1,50 @@
+PICO HPDP DAC  |  V1 TEST CHECKLIST
+
+Reusable test sheet. See document/ROADMAP.md for recorded results.
+Start with 00 - START HERE - DAC Tests.cmd in the project folder.
+Open 5 for Pico HPDP DAC.uf2, 6 for WAV files, 4 for all reports or 8 for the latest.
+Use low volume with a line input or headphone amplifier.
+
+WINDOWS                                      ANDROID
+Option 2 with Pico HPDP DAC.uf2              Option 3 with the same firmware
+USB audio and logs share one cable.          Phone to DAC, adapter to PC.
+                                             GP0 TX to 3.3 V adapter RX, GND to GND.
+                                             Leave adapter power and TX disconnected.
+
+After choosing 2 or 3, select a test
+1 = 5 minutes   2 = 30 seconds   3 = 30 minutes   4 = raw log   5 = format scan
+Ctrl+C stops a test. The raw viewer does not save a report.
+
+6 = PCM equality (DSP or Direct, 10 s)      7 = Direct Mode playlist
+[ ] With Direct off, set -6 dB preamp and play stereo music. Run 6.
+    Expect DSP PCM equality FAIL with differences on both channels.
+    Keep the same settings for the Direct test, then restore the preamp.
+Lower volume before switching. Use the web toggle or hold BACK from home,
+press UP to DIRECT MODE just above Flat, then OK twice. Check for DIRECT.
+[ ] Windows USB to DMA, zero mismatches at 24/96
+Optional for V1: Android Direct verification and the eight-format Direct scan.
+[ ] Switch back, verify DSP settings and check for clicks in both directions.
+[ ] Verify Direct starts off after a power cycle.
+
+[ ] Format scan on Windows                  [ ] Format scan on Android
+    Start the scan first. Play Formats/All formats.m3u8 in order with no
+    repeat or crossfade. Use Mornye bit-perfect mode on Android.
+    Verify left, right, then stereo. Check the reported format for each file.
+    A missing format can mean the player converted the audio.
+
+[ ] Media keys on Windows                    [ ] Media keys on Android
+    Tap UP/DOWN for one volume step. Hold for 0.8 seconds for next/previous.
+    No extra volume step on hold. Check menus and wake do not send keys.
+
+[ ] 30 minutes at 24/96 on Windows           [ ] 30 minutes at 24/96 on Android
+    Enable all DSP. Loop the 24/96 repeat WAV or a gapless song.
+    Watch for USB gaps, stalls, overruns, underruns and timing warnings.
+
+[ ] Check 96 kHz live EQ edits and preset changes while logging.
+[ ] Save, rename, overwrite, delete and restore presets and brightness.
+    Wait for Stored before power cycling. Record any stuck Pending state.
+[ ] Check disconnect/reconnect separately with a direct data cable.
+[ ] Check Windows sleep/resume and Android playback with screen locked.
+[ ] Listen for distortion through a suitable amplifier with the limiter on.
+
+Record the player, platform, firmware and any audible issues with the report.

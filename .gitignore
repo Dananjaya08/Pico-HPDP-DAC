@@ -1,10 +1,13 @@
-﻿/old pico project/
+﻿# Local archives include original photos and third-party checkouts.
+/archive/
+/old pico project/
 /dspi-base/
 /win app inspiration/
 # Original camera files may include GPS data. Publish only reviewed copies.
 /screenshot/
 /firmware/build/
-/DAC Reports/
+/tools/Reports/
+/tools/Test Audio/
 **/__pycache__/
 *.uf2
 *.elf

@@ -62,6 +62,7 @@ add_executable(pico_dac_stage3a
     src/audio_ring.c
     src/buttons.c
     src/i2s_audio.c
+    src/direct.c
     src/i2s_tone.c
     src/main.c
     src/i2s_tone_samples.c
@@ -80,6 +81,7 @@ target_compile_definitions(pico_dac_stage3a PRIVATE FW_GIT_SHA=\"${FW_GIT_SHA}\"
 
 target_link_libraries(pico_dac_stage3a
     hardware_flash
+    hardware_uart
     hardware_dma
     hardware_adc
     hardware_i2c
@@ -99,15 +101,7 @@ target_include_directories(pico_dac_stage3a PRIVATE
 )
 pico_generate_pio_header(pico_dac_stage3a ${CMAKE_CURRENT_LIST_DIR}/src/i2s_tone.pio)
 
-option(DAC_UART_DEBUG "Mirror diagnostics on UART0 TX (GP0) at 115200 baud" OFF)
-if (DAC_UART_DEBUG)
-    target_compile_definitions(pico_dac_stage3a PRIVATE DAC_UART_DEBUG=1)
-    target_link_libraries(pico_dac_stage3a hardware_uart)
-    set_target_properties(pico_dac_stage3a PROPERTIES OUTPUT_NAME pico_hpdp_uart_debug)
-    set(DAC_VARIANT "UART Debug")
-else()
-    set(DAC_VARIANT "Standard")
-endif ()
+set_target_properties(pico_dac_stage3a PROPERTIES OUTPUT_NAME pico_hpdp_dac)
 
 pico_enable_stdio_uart(pico_dac_stage3a 0)
 pico_enable_stdio_usb(pico_dac_stage3a 0)
@@ -119,14 +113,14 @@ if (PICO_RP2350_A2_SUPPORTED)
 endif()
 pico_add_extra_outputs(pico_dac_stage3a)
 
-# Keep the two flashable images together, outside the build internals.
+# Publish one image with USB CDC and UART0 TX diagnostics.
 if (NOT PICO_NO_UF2 AND NOT PICO_NO_PICOTOOL)
     set(DAC_IMAGES "${CMAKE_CURRENT_LIST_DIR}/../tools/Firmware")
     add_custom_target(dac_images ALL
         COMMAND ${CMAKE_COMMAND} -E make_directory "${DAC_IMAGES}"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE_DIR:pico_dac_stage3a>/$<TARGET_FILE_BASE_NAME:pico_dac_stage3a>.uf2"
-            "${DAC_IMAGES}/Pico HPDP DAC - ${DAC_VARIANT}.uf2"
+            "${DAC_IMAGES}/Pico HPDP DAC.uf2"
         DEPENDS pico_dac_stage3a
         VERBATIM)
 endif()

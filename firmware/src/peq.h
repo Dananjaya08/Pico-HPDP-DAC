@@ -38,6 +38,7 @@ bool peq_set_preamp(int16_t tenths_db);
 uint8_t peq_get_crossfeed(void);
 bool peq_set_crossfeed(uint8_t percent);
 void peq_reset_spatial_history(void);
+void peq_reset_history(void);
 
 // Independent 120 Hz bass shelf, in half-dB steps from 0 to 12.
 uint8_t peq_get_bass_steps(void);

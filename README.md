@@ -2,6 +2,8 @@
 
 **High Performance Digital Processing**
 
+**[Start here](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd)** on Windows. Double-click the numbered launcher in the project root. Choose **2** for Windows tests, **3** for Android or **7** for the [V1 checklist](document/V1%20Test%20Checklist.txt).
+
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
 **Development build** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
@@ -15,12 +17,22 @@ A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshar
 
 These screenshots show an earlier build labeled **Pico DAC** or **Pico DAC USB audio development**. The current firmware advertises **Pico HPDP DAC**.
 
-The colored curves show individual filters. The red line includes enabled EQ bands, preamp and bass boost before limiting. This example shows the limiter bypassed. It starts **enabled** on reboot.
+The colored curves show individual filters. The red line includes enabled EQ bands, preamp and bass boost before limiting. This example shows the limiter bypassed. Factory presets start with the limiter **enabled**. User slots remember the limiter setting.
 
 > [!IMPORTANT]
 > **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. The cause remains unresolved pending a test with a suitable load. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
 
-Settings reset on reboot. Persistent presets are still on the roadmap. On the prototype, 24-bit playback passed a 30-second check at 88.2 kHz and a five-minute check at 96 kHz with no new underruns, overruns or I2S stalls. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
+The [preset library](#preset-library) is a development feature awaiting a physical power-cycle test. The prototype passed five-minute 24-bit/96 kHz USB playback checks on Windows and a vivo V25e running Funtouch OS 14. Windows also passed a 30-second 24-bit/88.2 kHz check. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
+
+## System overview
+
+[Full system map](document/images/micin-system-map.png) | [Printable PDF](document/images/micin-system-map.pdf) | [Interactive map](document/images/micin-system-map.html) (download and open locally)
+
+Core 0 receives USB audio and handles controls. Core 1 reads the shared ring buffer and prepares 48-frame blocks for DMA. Direct Mode skips the DSP chain while keeping transition fades.
+
+![Audio signal flow with separate EQ bypass and Direct Mode routes](document/images/micin-signal-flow.png)
+
+**V1 test status, 2026-12-23.** Host tests exercised all eight formats. On Windows at 24-bit / 96 kHz, the comparison detected changes with DSP active and matched all 960,000 stereo frames with Direct on. The check covers steady USB PCM through DMA memory. The other Direct hardware formats and Android Direct checks are optional and unverified. See [validation results and open issues](document/ROADMAP.md).
 
 ## Hardware and wiring
 
@@ -43,6 +55,30 @@ The diagram shows the **3.3 V VIN version** of the GY-PCM5102 module. Check the 
 
 </details>
 
+## Windows toolbox
+
+Install Python 3, then double-click [00 - START HERE - DAC Tests.cmd](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd) in the project root. The only extra package needed for the serial tools is pySerial.
+
+| Option | Opens |
+| --- | --- |
+| 1 | WebHID controller in your browser |
+| 2 | USB playback checks and raw logs |
+| 3 | Android playback checks through a USB-UART adapter |
+| 4 | Saved logs in `tools/Reports` |
+| 5 | Flashable builds in `tools/Firmware` |
+| 6 | Generate or open the stereo WAV test pack in `tools/Test Audio` |
+| 7 | V1 testing checklist |
+| 8 | Most recently modified report |
+
+### Where files live
+
+- `tools/Firmware` contains one shared Windows and Android image after building. `tools/Test Audio` holds generated WAVs.
+- `tools/Reports/USB` and `tools/Reports/UART` separate the two logging paths. Completed reports include the date, result, and format or scan type in their names.
+- `tools/Controller` holds the WebHID app. `tools/Tests` contains the test runner and audio generator.
+- `firmware/src` and `firmware/tests` contain firmware code and host tests. `firmware/build` contains local build products.
+- `document` contains the roadmap, checklist, protocol and references. `document/history` holds early evaluations.
+- `archive` is local only. It holds the original projects, reference screenshots and camera files.
+
 ## Build and flash
 
 Set `PICO_SDK_PATH` to your Pico SDK 2.3.1 installation. Use an Arm Cortex-M33 toolchain, CMake, Ninja, picotool and pioasm. The repository includes TinyUSB.
@@ -52,12 +88,12 @@ cmake -S firmware -B firmware/build -G Ninja -DPICO_BOARD=waveshare_rp2350_plus_
 cmake --build firmware/build
 ```
 
-Hold **BOOT** while connecting USB, then copy `firmware/build/pico_dac_stage3a.uf2` to the bootloader drive. The board restarts after the copy. Keep the amplifier turned down during startup.
+Hold **BOOT** while connecting USB, then copy `tools/Firmware/Pico HPDP DAC.uf2` to the bootloader drive. The board restarts after the copy. Keep the amplifier turned down during startup.
 
 ## Using the control app on Windows
 
 1. Plug in the DAC, select it as your sound output and start at low volume.
-2. In the project folder run `py peq_controller.py` or `python peq_controller.py`. Leave the terminal open. Open [the controller](http://127.0.0.1:8765/peq_controller.html) in Chrome or Edge if needed.
+2. Double-click **00 - START HERE - DAC Tests.cmd**, choose **1** and leave the controller server window open. Open [the controller](http://127.0.0.1:8765/peq_controller.html) in Chrome or Edge if needed.
 3. After updating the firmware or app, press **Ctrl+F5**. Click **Connect HID**, select **Pico HPDP DAC**, and wait for the ten bands to load. The COM port is only for diagnostics.
 
 <details>
@@ -83,6 +119,31 @@ Start playback and check the OLED or **USB input** in the controller. These show
 6. Move **Channel balance** toward the ear you want louder. At L 50% the left channel stays unchanged and the right channel plays at half amplitude (about -6 dB). At either end only one output plays. **Center balance** restores both. Balance follows width and crossfeed, stays active during EQ bypass and is applied before the limiter. The EQ graph shows the response before balance.
 7. Changes apply live. **EQ enabled** and **Flat EQ** leave bass boost, preamp, width and crossfeed alone. Use **Bass off**, **0 dB**, **Reset width** and **Crossfeed off** to reset them separately. Disconnecting keeps settings until reboot. Crossfeed defaults to off and is disabled in the app on older firmware.
 
+### Direct Mode (No MSG added)
+
+**Lower the host volume before switching either way.** Direct Mode skips the preamp, all ten EQ bands, bass, crossfeed, width, balance and limiter. EQ bypass alone skips only the ten bands. Both routes keep transition fades. Host volume and any processing on the computer or phone still apply.
+
+- Web controller: refresh with Ctrl+F5, connect, select **Direct Mode** and confirm. The graph and controls preview DSP settings while Direct is on. Changes take effect when you return to DSP.
+- OLED: hold BACK for 0.8 seconds from home. Press UP through the LOAD entries until you reach **DIRECT MODE**, immediately above Flat. Press OK, lower volume, then press OK again. BACK cancels. With Direct on, holding BACK opens the same entry for restoring DSP.
+- The selected preset and DSP settings survive switching. Direct Mode itself is temporary and starts off on every boot.
+
+[Audio signal flow with both bypass paths](document/images/micin-signal-flow.svg)
+
+## Preset library
+
+This build adds eight protected starting points (Flat, Bass Boost, Vocal, Treble Boost, V-Shape, Warm, Acoustic and Gaming) plus **ten separate user slots**. The curves are starting points for listening. The factory Flat preset resets all sound controls, while **Flat EQ** in the editor only resets the bands.
+
+1. Connect the matching WebHID controller. Choose a preset and click **Load**. Selecting a row alone leaves the current sound unchanged.
+2. Adjust the sound. An asterisk marks unsaved edits. Choose a **User** slot, enter a name of 1 to 16 printable ASCII characters and click **Save**. Confirm before replacing an occupied slot.
+3. **Wait for Stored before unplugging.** The live-save test firmware queues a write one second after the last save or settings change, even during playback. Wait for the OLED dots to clear. An error means the current settings may only be in RAM. Saving during playback and restoring settings after a power cycle worked in hardware testing. Repeated writes under load still need a logged check.
+4. Restart the DAC. It should recall the last stored selection, including the ten bands, EQ bypass, preamp, width, crossfeed, bass, balance and limiter. Unsaved edits do not survive reboot. Keep the amplifier low when recalling a louder preset.
+
+**Rename** preserves the stored sound. **Delete** on the active slot restores factory Flat. **Export live** downloads the current sound including edits as JSON. **Import JSON** applies a file to the live controls. Save to a user slot to keep it. If an import is interrupted, reload a known preset before listening.
+
+On the OLED, hold BACK for 0.8 seconds from home. UP and DOWN cycle through **LOAD** entries and then **SAVE** destinations. Empty slots appear only under SAVE. OK selects or confirms, BACK cancels. New slots get a Custom number and can be renamed in the app. The home screen shows the active name, `*` for edited sound, `...` for pending storage and `ERR` for storage errors.
+
+The firmware reserves the final 64 KiB of the 16 MiB flash for preset storage. Do not use this region for other data. Back up important presets before changing firmware or erasing the board.
+
 ## OLED and buttons
 
 | Home | PEQ editor |
@@ -91,11 +152,11 @@ Start playback and check the OLED or **USB input** in the controller. These show
 
 | Button | Home | PEQ editor |
 | --- | --- | --- |
-| UP / DOWN | Send a host volume key | Adjust the highlighted value |
+| UP / DOWN | Tap for volume up / down. Hold for next / previous track. | Adjust the highlighted value |
 | OK | Tap for PEQ or hold for Lights | Select the next field |
-| BACK | Toggle EQ bypass | Return home |
+| BACK | Tap for EQ bypass or hold for presets | Return home |
 
-The host controls volume. The OLED shows the requested direction, and **USB BUSY** means the key could not be sent. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. OK cycles back to band selection. BACK goes home. The connected app picks up changes on its next status poll.
+On the home screen, release UP or DOWN before 0.8 seconds for one host volume step. Hold UP for **NEXT TRACK** or DOWN for **PREV TRACK**. Holding sends a single media key without changing volume. The first press when the screen is off only wakes it. The host player decides how to handle previous, including whether to restart the current track. The OLED shows the requested action. **USB BUSY** means the key could not be sent. No controller app is required. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. OK cycles back to band selection. BACK goes home. The connected app picks up changes on its next status poll.
 
 ### Light controls
 
@@ -105,15 +166,15 @@ Hold OK for 0.8 seconds on the home screen to open **Lights**. UP and DOWN selec
 - **OLED level** cycles through Normal (default), Medium, Dim and Night.
 - **Screen off** blanks the display. Press any button to wake it. The first press only wakes the screen.
 
-To darken both lights, switch the LED off first, then select Screen off. Settings reset on reboot. Separate power lights on modules are unaffected.
+To darken both lights, switch the LED off first, then select Screen off. LED and OLED brightness use the same idle write delay as presets. The display wakes on reboot. Separate power lights on modules are unaffected.
 
 <img src="document/images/oled-lights.jpg" width="420" alt="Lights menu with board LED, OLED level and screen off options">
 
 ## Playback level
 
-The fixed -20 dB cut has been removed. Lower the host or amplifier volume before first playback. The stereo preamp starts at 0 dB after each reboot. Adjust it from -24 to +12 dB in 0.1 dB steps using the WebHID slider or press OK until PRE is selected and use UP/DOWN. Set -20 dB for the previous playback level.
+The fixed -20 dB cut has been removed. Lower the host or amplifier volume before first playback. The Flat preset starts at 0 dB. Other presets can restore a different preamp level. Adjust it from -24 to +12 dB in 0.1 dB steps using the WebHID slider or press OK until PRE is selected and use UP/DOWN. Set -20 dB for the previous playback level.
 
-Core 1 ramps gain over 128 streamed frames before the filters. EQ bypass and Flat EQ preserve the preamp. The 0 dB button resets it. The graph estimates clipping risk from the combined response. Full-scale peaks can clip with positive gain. The stereo-linked sample-peak limiter starts enabled after reboot.
+Core 1 ramps gain over 128 streamed frames before the filters. EQ bypass and Flat EQ preserve the preamp. The 0 dB button resets it. The graph estimates clipping risk from the combined response. Full-scale peaks can clip with positive gain. Check the saved limiter setting before playback.
 
 ## Testing the limiter
 
@@ -129,15 +190,40 @@ These values are a snapshot. Core 0 handles USB, the screen, buttons and filter 
 
 ### Windows playback check
 
-Install Python and run `python -m pip install pyserial` once. Double-click [DAC Logs.cmd](DAC%20Logs.cmd). The launcher and monitor are in this one file. Close other serial monitors first.
+Install Python and run `python -m pip install pyserial` once. Double-click [00 - START HERE - DAC Tests.cmd](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd) and choose **2**. Close other serial monitors first.
 
 1. Select a Windows audio format, enable the DSP settings you want to test and play music continuously. Leave the format fixed during a run.
 2. Press Enter for five minutes, 2 for 30 seconds or 3 for 30 minutes. The timer starts when the DAC reports an active stream. A host can stream silence, so confirm you hear music.
-3. Read the summary or share the last four lines of the timestamped text file in `DAC Reports`. Each file includes the raw log. Ctrl+C ends a test early.
+3. Read the summary or share the last four lines of the timestamped text file in `tools/Reports`. Each file includes the raw log. Ctrl+C ends a test early.
 
 **PASS** means no new monitored errors during that interval. **FAIL** flags new underruns, overruns, TX stalls or malformed packets. **REVIEW** flags USB gaps over 2 ms, dropped log data or a new IRQ peak reaching the DMA block budget. **INCOMPLETE** means the continuous test could not finish. The IRQ peak is cumulative since boot. Listening quality and DSP settings are outside the scope of this check.
 
-Option 4 follows raw logs and reconnects after flashing. GP0 and GP1 are free because UART logging is disabled.
+Within a playback check, option 4 follows raw logs and reconnects after flashing. The same firmware mirrors logs to GP0 at 115200 8N1. GP1 stays free. No adapter is needed for USB playback.
+
+### Direct Mode verification
+
+Flash the unified UF2. For Windows choose **2** in the launcher. For Android choose **3** and select your UART adapter. Choose one of these tests.
+
+- **6** compares USB PCM with DMA words for ten seconds in the current mode. Play one non-silent stereo track at a fixed format. With Direct off, set the preamp to -6 dB and let the change settle first. Expect **FAIL | DSP PCM equality** with differences in both channels. This is the intended negative control. Review transport errors separately. A neutral DSP chain can match after delay alignment.
+- Lower host volume, switch Direct on and repeat **6** without changing the track or preamp. Expect **PASS | Direct Mode PCM equality** and zero differences. The launcher never changes device settings. Restore your original preamp manually afterward.
+- **7** checks the eight-format playlist described below. Enable Direct before starting the playlist. Each format needs ten clean seconds with changing verification counters and non-silent input. Use exclusive playback or a player that follows file formats.
+- The same quick test accepts the command-line flag <code>--direct</code>, optionally with <code>--uart COM13</code>. Reports go to the usual USB or UART folder.
+
+Core 0 takes independent left and right references from received USB bytes. Core 1 aligns the DSP reference by 44, 48, 88 or 96 frames to account for lookahead, even with limiting disabled. Direct uses zero delay. It compares every complete steady-state block against the actual right-first, left-justified DMA words before rearming DMA. Differences fail PCM equality. DSP counts cover the test window and Direct counts cover the whole uninterrupted run. Fades and partial blocks are excluded. This cannot establish source-file accuracy, capture the physical I2S pins, or measure analog quality.
+
+### Eight-format playlist check
+
+1. In **00 - START HERE - DAC Tests.cmd**, choose **6**. Copy the entire **Formats** folder to the phone. The eight 36-second stereo PCM WAV files cover 16 and 24 bits at 44.1, 48, 88.2 and 96 kHz. Each starts with two seconds left only and two seconds right only, then plays music. Use the Flat preset at low volume for the channel check.
+2. Follow the UART instructions below. Select **3**, enter the adapter port and choose **5**. In Mornye enable bit-perfect mode, disable shuffle, repeat and crossfade, then play **All formats.m3u8** or queue the eight numbered WAVs in order. On Windows use **2**, then **5**, with a player that switches the USB format per track.
+3. The logger records formats reported by the DAC. It looks for ten consecutive seconds per format with the expected payload rate (within 2%), continuous reports, no new audio errors and no USB gaps over 2 ms. It stops after covering all eight, five minutes from first playback, ten seconds idle or Ctrl+C. Check the saved report in option **4**. Unverified formats may have been converted upstream. This check cannot prove bit accuracy or identify the source file.
+
+For the separate 30-minute Android endurance check, select **3**, enter the port and choose **3**. Repeat one 24/96 song or **Repeat - 24bit - 96000Hz.wav** continuously. If the player closes the stream between repeats, use a longer recording. For deliberate USB reconnect tests use raw logs separately, a known-good data cable and a direct connection.
+
+### Android playback diagnostics
+
+Use the same UF2 as Windows. Connect GP0 (UART0 TX) to the 3.3 V USB-UART adapter RX and GND to GND. Leave GP1, adapter TX and adapter power disconnected. Connect the adapter to the PC and the DAC USB port to the Android host. Open **00 - START HERE - DAC Tests.cmd**, choose **3**, enter the adapter COM port, then select a timed test or **4** for raw logs. Open the monitor before connecting the phone to capture USB enumeration. A serial terminal at 115200 8N1 with no flow control also works.
+
+USB audio, HID and CDC stay enabled. With no CDC reader, `cdc_tx_queue_drops` can rise. UART tests check the independent `uart_tx_drops` counter instead. Preset IDs start at zero. The preset flag bits are described in the [HID protocol](document/USB_HID_PROTOCOL.md).
 
 - [Hardware and project context](document/PROJECT_CONTEXT.md)
 - [PEQ math and hardware checks](document/PEQ_REVIEW.md)
@@ -148,7 +234,7 @@ Option 4 follows raw logs and reconnects after flashing. GP0 and GP1 are free be
 
 **Development only.** This prototype uses VID `0xCAFE` and PID `0xDACC`. These values are temporary. Other devices may use the same pair, which can make the controller or log monitor select the wrong device. Do not distribute a production build using this pair.
 
-Before publishing a UF2 for general use or shipping hardware, obtain a VID/PID pair you are authorized to use. Update [the firmware IDs](firmware/src/usb_ids.h), [the WebHID filter](peq_controller.html), [the COM monitor](DAC%20Logs.cmd) and [the packet test](document/USB_HID_PROTOCOL.md) together. Rebuild and test audio, PEQ, volume keys and logging after Windows detects the new identifiers.
+Before publishing a UF2 for general use or shipping hardware, obtain a VID/PID pair you are authorized to use. Update [the firmware IDs](firmware/src/usb_ids.h), [the WebHID filter](tools/Controller/peq_controller.html), [the COM monitor](tools/Tests/dac_tools.py) and [the packet test](document/USB_HID_PROTOCOL.md) together. Rebuild and test audio, PEQ, volume keys and logging after Windows detects the new identifiers.
 
 ## License
 

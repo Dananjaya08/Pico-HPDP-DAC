@@ -1,3 +1,7 @@
+// Keep test assertions and the setup calls inside them in optimized builds.
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>

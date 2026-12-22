@@ -103,7 +103,7 @@ Likely poor porting targets:
 
 ## Direct inspection of the copied workspace
 
-Inspected read-only in E:\vibe code\tool\app\bin\pico dac v1\old pico project.
+The original project was inspected read-only. Its local copy now lives under archive/old pico project.
 
 - This copy has no root AGENTS.md, README.md, or .git directory. Git status and commit/branch identity cannot be checked here. Treat it as a source snapshot; do not assume it represents a particular current branch.
 - The copy includes generated firmware/build outputs and vendored TinyUSB, so a recursive file listing is noisy. No files were changed during this inspection.

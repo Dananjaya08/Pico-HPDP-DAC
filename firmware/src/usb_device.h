@@ -25,11 +25,9 @@ typedef struct {
     uint32_t tx_queue_drops;
 } usb_cdc_stats_t;
 
-#ifdef DAC_UART_DEBUG
 void debug_uart_init(void);
 void debug_uart_poll(void);
 uint32_t debug_uart_drops(void);
-#endif
 void usb_device_cdc_task(void);
 void usb_device_logf(const char *format, ...);
 void usb_device_hid_init(void);

@@ -172,6 +172,12 @@ static void reset_filter_states(void)
     }
 }
 
+void peq_reset_history(void)
+{
+    reset_filter_states();
+    peq_reset_spatial_history();
+}
+
 void peq_init(uint32_t sample_rate_hz)
 {
     if (audio_rate_index(sample_rate_hz) == AUDIO_RATE_COUNT) {

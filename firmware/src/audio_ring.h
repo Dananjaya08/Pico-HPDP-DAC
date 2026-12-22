@@ -9,6 +9,8 @@
 typedef struct {
     int32_t left;
     int32_t right;
+    // Independent USB byte reference, already aligned for 32-bit I2S slots.
+    uint32_t usb_left, usb_right;
 } audio_frame_t;
 
 /* Producer: USB ISR only. A false result means the ring was full. */

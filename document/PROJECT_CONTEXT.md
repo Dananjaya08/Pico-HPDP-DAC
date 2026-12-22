@@ -2,17 +2,15 @@
 
 ## Project goal
 
-Build a low-cost USB DAC using a Waveshare RP2350-Plus development board with 16 MB flash, a PCM5102A I2S DAC, a small OLED, and four buttons. This file records the requirements and hardware details shared so far. It is a working project brief, not a claim that the firmware already implements these features.
+Build a low-cost USB DAC using a Waveshare RP2350-Plus development board with 16 MB flash, a PCM5102A I2S DAC, a small OLED, and four buttons. See the [V1 checkpoint](ROADMAP.md) for hardware results and remaining work.
 
-## Requirements
+## V1 scope
 
-- User-selectable USB Audio Class 1 or USB Audio Class 2. Changing modes is expected to stop audio and make the DAC disconnect and re-enumerate with the host.
-- Stereo PCM at 16-bit and 24-bit, with sample rates of 44.1, 48, and 96 kHz.
-- Audio and device control over the same USB connection.
-- Ten-band parametric EQ.
-- Saveable EQ presets selectable from the device display.
-- Windows and Android apps for EQ, DSP, and other device controls.
-- Additional DSP effects are undecided. Soundstage enhancement is one candidate.
+- UAC2 stereo playback with 16-bit and 24-bit PCM at 44.1, 48, 88.2 and 96 kHz.
+- Audio, Raw HID control, host media keys and USB CDC diagnostics on one cable. GP0 mirrors the logs for Android testing.
+- Ten-band PEQ, preamp, bass boost, crossfeed, width, balance, limiter and temporary Direct Mode.
+- Eight factory and ten user presets, background saves, OLED menus, four buttons and a WebHID controller.
+- Native Windows and Android companion apps are planned for V2. UAC1 is deferred.
 
 ## Hardware and wiring
 
@@ -64,10 +62,10 @@ All buttons are active-low with internal pull-ups. The other leg of each button 
 | Function | RP2350 GPIO | Connection |
 | --- | --- | --- |
 | UART TX | GP0 | USB-UART adapter RX, 3.3 V TTL |
-| UART RX | GP1 | USB-UART adapter TX, 3.3 V TTL |
-
-Current `feature/peq` firmware sends diagnostics through its native USB CDC COM port and disables UART stdio. GP0/GP1 are not needed for firmware logs on this branch.
+| GP1 | Unused | Leave adapter TX and adapter power disconnected |
 | GND | GND | Common ground |
+
+The V1 firmware mirrors USB CDC diagnostics to UART0 TX on GP0 at 115200 8N1. Only the optional external serial monitor needs this connection.
 
 Reported serial settings: 115200 baud, 8 data bits, no parity, 1 stop bit (115200 8N1).
 
@@ -80,7 +78,7 @@ Reported serial settings: 115200 baud, 8 data bits, no parity, 1 stop bit (11520
 
 UAC2 playback, 64-byte Raw HID PEQ control, HID Consumer Control volume keys and CDC diagnostics share one USB connection. See [the packet layout](USB_HID_PROTOCOL.md).
 
-The selected UAC mode should be stored persistently. Changing modes will normally require stopping the stream and USB re-enumeration so the host sees the selected audio descriptors.
+Direct Mode changes the audio path without changing the USB device or its sample format.
 
 ## Repository context
 
@@ -90,53 +88,17 @@ The selected UAC mode should be stored persistently. Changing modes will normall
 - Reference: https://github.com/WeebLabs/DSPi — RP2040/RP2350 audio DSP firmware with USB audio, I2S output, 10-band PEQ, presets, and additional processing features.
 - Reference: https://github.com/sh1ura/USB-DAC-with-interactive-Parametric-EQ — Pico-based USB DAC with physical controls, editable PEQ, and flash-saved settings; its documented display is an LCD.
 
-The two owner repositories could not be inspected through the browser earlier. The active project's pin assignments and source file locations were supplied by the user via another agent. Verify the checked-out source before recording implementation status or changing firmware.
+## Firmware map
 
-## Current known source references
+- [USB and control](../firmware/src/usb_device.c) receives audio, handles HID commands and sends diagnostics.
+- [Audio and DMA](../firmware/src/i2s_tone.c) owns the output pins, buffer scheduling and rate changes.
+- [Direct Mode](../firmware/src/direct.c) switches routes and compares received PCM with DMA words.
+- [Presets](../firmware/src/presets.c) manages snapshots and [flash storage](../firmware/src/preset_flash.c).
+- [OLED menus](../firmware/src/oled_ui.c) handle [buttons](../firmware/src/buttons.h) and drive the [display](../firmware/src/oled.h).
+- [Main loop](../firmware/src/main.c) starts both cores, controls GP25 and reports telemetry.
 
-The reported wiring information came from these active-project files:
+## System architecture
 
-- firmware/src/i2s_tone.c — PCM5102A I2S pins (lines 18–20)
-- firmware/src/oled.h — OLED configuration (lines 10–13)
-- firmware/src/buttons.h — button GPIOs (lines 7–10)
-- firmware/src/main.c — previous optional indicator LED assignment (GP15, line 21)
-- firmware/README.md — UART and indicator LED notes (lines 426–444)
+[Interactive diagram](images/micin-system-map.html) (download and open locally) | [Printable PDF](images/micin-system-map.pdf) | [Editable SVG](images/micin-system-map.svg)
 
-These paths and line numbers were provided by the user via another agent and have not yet been verified in this workspace.
-
-## Open decisions and next steps
-
-1. Run sustained hardware playback with PEQ edits, CDC logging, buttons, OLED updates, and telemetry polling at once.
-2. Check peaking and shelf response, shelf Q behavior, and smooth filter changes with listening and measurements.
-3. Compare the two core work estimates and chip temperature with known operating conditions; adjust the estimates if needed.
-4. Add flash-saved presets and define preset selection in the app and OLED UI.
-5. Plan 16-bit playback and 96 kHz after the current audio/core architecture is stable.
-6. Decide whether selectable UAC1 playback is still required and define its re-enumeration behavior.
-7. Choose additional DSP effects after PEQ behavior is stable.
-
-## Current development priorities
-
-See [ROADMAP.md](ROADMAP.md) for the agreed follow-up items and implementation status. The current target and source use Core 0 for TinyUSB, control, OLED, and buttons, and Core 1 for real-time audio and DSP/PEQ. This architecture and the newly added filters/telemetry still need sustained hardware validation.
-
-## Initial architecture sketch
-
-~~~mermaid
-flowchart LR
-    Host[Windows or Android host]
-    USB[USB connection: audio plus control]
-    Core0[Core 0: TinyUSB, control, OLED, buttons]
-    Core1[Core 1: audio, DSP, PEQ]
-    I2S[I2S via PIO0: GP2, GP3, GP4]
-    DAC[PCM5102A]
-    UI[128 x 64 OLED: I2C1 GP6/GP7]
-    Buttons[Four buttons: GP10-GP13]
-    Flash[16 MB onboard flash: firmware and settings/presets]
-
-    Host <--> USB
-    USB <--> Core0
-    Core0 <--> Core1
-    Core1 --> DSP[DSP: gain, 10-band PEQ, selected effects] --> I2S --> DAC
-    Core0 <--> UI
-    Buttons --> Core0
-    Core0 <--> Flash
-~~~
+![Boot, USB audio and DSP routes, controls, preset writes and hardware tests](images/micin-system-map.png)

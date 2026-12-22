@@ -16,6 +16,7 @@
 #include "oled.h"
 #include "oled_ui.h"
 #include "peq.h"
+#include "direct.h"
 #include "presets.h"
 #include "system_monitor.h"
 
@@ -34,11 +35,9 @@ static bool core0_poll_timer_callback(repeating_timer_t *timer)
 
 int main(void)
 {
-#ifdef DAC_UART_DEBUG
     debug_uart_init();
     usb_device_logf("Pico HPDP UART0 TX GP0 115200 8N1 fw=%s\r\n", FW_GIT_SHA);
     debug_uart_poll();
-#endif
     usb_device_hid_init();
 
     // 30 kHz at 150 MHz. Hardware PWM adds no periodic software work.
@@ -57,9 +56,7 @@ int main(void)
     if (!tusb_init(0, &device_init)) {
         usb_device_logf("USB initialization failed\r\n");
         while (true) {
-#ifdef DAC_UART_DEBUG
             debug_uart_poll();
-#endif
             tight_loop_contents();
         }
     }
@@ -111,9 +108,7 @@ int main(void)
         waited_us = 0;
         ++loops;
         tud_task();
-#ifdef DAC_UART_DEBUG
         debug_uart_poll();
-#endif
         usb_device_cdc_task();
         usb_device_hid_task();
         usb_us += time_us_32() - work_started_us;
@@ -165,10 +160,12 @@ int main(void)
                    (unsigned long long)(now_us / 1000),
                    oled_get_flush_max_us());
 
-#ifdef DAC_UART_DEBUG
             usb_device_logf("uart_tx_drops=%" PRIu32 " preset_id=%u preset_flags=%u\r\n",
                             debug_uart_drops(), (unsigned)presets_active(), (unsigned)presets_flags());
-#endif
+            const direct_stats_t check = direct_stats();
+            usb_device_logf("direct=%u direct_run=%u dsp_compare=1 checked=%u nonzero=%u mismatch_l=%u mismatch_r=%u\r\n",
+                            direct_status(), (unsigned)check.run, (unsigned)check.frames,
+                            (unsigned)check.nonzero, (unsigned)check.left_errors, (unsigned)check.right_errors);
             const usb_cdc_stats_t cdc_stats = usb_device_cdc_stats();
             usb_device_logf("cdc_rx_lines=%" PRIu32
                    " cdc_tx_bytes=%" PRIu32

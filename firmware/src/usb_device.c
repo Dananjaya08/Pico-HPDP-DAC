@@ -6,12 +6,11 @@
 #include "audio_ring.h"
 #include "audio_rates.h"
 #include "hardware/sync.h"
-#ifdef DAC_UART_DEBUG
 #include "hardware/gpio.h"
 #include "hardware/uart.h"
-#endif
 #include "i2s_tone.h"
 #include "peq.h"
+#include "direct.h"
 #include "presets.h"
 #include "limiter.h"
 #include "pico/time.h"
@@ -567,7 +566,6 @@ usb_audio_stats_t usb_audio_take_stats(void)
 static char cdc_command_line[192];
 static uint16_t cdc_command_length;
 static bool cdc_discard_line;
-#ifdef DAC_UART_DEBUG
 // Separate from CDC so a phone that never opens the COM port cannot stop TX.
 // Core 0 only. Never wait for FIFO space or use a UART interrupt.
 static uint8_t uart_queue[4096];
@@ -608,7 +606,6 @@ void debug_uart_poll(void)
 }
 
 uint32_t debug_uart_drops(void) { return uart_drops; }
-#endif
 
 #define CDC_TX_QUEUE_SIZE 2048u
 #define CDC_INSTANCE 0u
@@ -657,9 +654,7 @@ void usb_device_logf(const char *format, ...)
 
     size_t bytes = (size_t)length;
     if (bytes >= sizeof(message)) bytes = sizeof(message) - 1u;
-#ifdef DAC_UART_DEBUG
     debug_uart_enqueue(message, bytes);
-#endif
     (void)cdc_queue_bytes(message, bytes);
 }
 
@@ -812,6 +807,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[20] = 1u; /* Channel balance supported */
         out[21] = peq_get_balance();
         out[22] = PRESET_COUNT;
+        out[23] = 1u; // Direct Mode supported
+        out[24] = direct_status();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -864,6 +861,7 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[17] = presets_active();
         out[18] = presets_flags();
         out[19] = presets_revision();
+        out[20] = direct_status();
         return;
     }
     case 0x10u: /* GET_PRESET */
@@ -880,6 +878,12 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
     case PRESET_RENAME:
     case PRESET_DELETE:
         if (presets_action(in[1], in[3], (const char *)&in[4])) out[3] = 0;
+        return;
+    case 0x0du: /* SET_DIRECT, volatile and independent of presets */
+        if (in[3] > 1u) return;
+        direct_request(in[3] != 0);
+        out[3] = 0;
+        out[4] = direct_status();
         return;
     case 0x0cu: /* SET_BALANCE */
         if (peq_set_balance(in[3])) out[3] = 0u;

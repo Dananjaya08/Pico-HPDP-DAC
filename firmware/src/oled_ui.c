@@ -6,6 +6,7 @@
 #include "buttons.h"
 #include "oled.h"
 #include "peq.h"
+#include "direct.h"
 #include "presets.h"
 #include "usb_device.h"
 
@@ -218,8 +219,13 @@ static void draw_home(uint8_t bits, uint32_t rate)
     const char *title = notice ? notice : label;
     const int x = 64 - (int)strlen(title) * 6;
     oled_draw_text(x, 17, title, 2, false);
-    oled_draw_text(2, 38, peq_get_enabled() ? "PEQ ON" : "BYPASS", 1, true);
-    draw_preamp(49, 38, false);
+    unsigned mode = direct_status();
+    if (mode) {
+        oled_draw_text(2, 38, mode == 3 ? "DIRECT  /  DSP OFF" : "SWITCHING...", 1, true);
+    } else {
+        oled_draw_text(2, 38, peq_get_enabled() ? "PEQ ON" : "BYPASS", 1, true);
+        draw_preamp(49, 38, false);
+    }
     oled_fill_rect(0, 49, 128, 1, true);
     const uint8_t flags = presets_flags();
     char footer[22];
@@ -273,6 +279,8 @@ static void draw_editor(const peq_band_t *band)
 static bool browsing, back_pending, confirm;
 static uint64_t back_start;
 static unsigned cursor;
+enum { DIRECT_ROW = PRESET_COUNT + USER_COUNT };
+static bool direct_target;
 static uint8_t menu_revision;
 
 static unsigned menu_id(void)
@@ -290,11 +298,22 @@ static void preset_keys(uint64_t now, uint8_t events)
         if (confirm) confirm=false;
         else browsing=false;
     } else if (!confirm && (events & ((1u << BTN_UP) | (1u << BTN_DOWN)))) {
-        const unsigned total = PRESET_COUNT + USER_COUNT;
+        const unsigned total = DIRECT_ROW + 1;
         const unsigned delta = events & (1u << BTN_DOWN) ? 1 : total-1;
         do { cursor=(cursor+delta)%total; }
         while (cursor<PRESET_COUNT && !*presets_name(cursor));
     } else if (events & (1u << BTN_OK)) {
+        if (cursor == DIRECT_ROW) {
+            if (!confirm) {
+                direct_target = !(direct_status() & 1u);
+                confirm = true;
+            } else {
+                direct_request(direct_target);
+                browsing = confirm = false;
+                notice = NULL;
+            }
+            return;
+        }
         if (menu_revision != presets_revision()) {
             menu_revision=presets_revision();
             confirm=false;
@@ -318,6 +337,14 @@ static void preset_keys(uint64_t now, uint8_t events)
 
 static void draw_browser(void)
 {
+    if (cursor == DIRECT_ROW) {
+        bool target = confirm ? direct_target : !(direct_status() & 1u);
+        oled_draw_text(1,1,"DIRECT MODE",1,true);
+        oled_draw_text(1,18,target ? "Bypass all DSP?" : "Restore DSP?",1,false);
+        oled_draw_text(1,34,confirm ? "Lower host volume!" : "UP/DOWN  Browse",1,false);
+        oled_draw_text(1,54,confirm ? "OK YES   BACK CANCEL" : "OK SELECT  BACK HOME",1,false);
+        return;
+    }
     const unsigned id = menu_id();
     const bool save = cursor>=PRESET_COUNT;
     char title[22];
@@ -367,7 +394,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
             else if (now_us-back_start>=800000u) {
                 browsing=dirty=true;
                 back_pending=ok_pending=confirm=false;
-                cursor=presets_active();
+                cursor=(direct_status() & 1u) ? DIRECT_ROW : presets_active();
                 menu_revision=presets_revision();
             } else if (!button_is_pressed(BTN_BACK)) {
                 back_pending=false;
@@ -411,6 +438,11 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     }
 
     // Pick up live app edits without redrawing unchanged screens.
+    static unsigned last_mode;
+    if (last_mode != direct_status()) {
+        last_mode = direct_status();
+        dirty = true;
+    }
     static int16_t pre;
     static bool enabled;
     static uint8_t bits, balance, flags, revision;

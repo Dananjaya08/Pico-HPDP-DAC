@@ -1,19 +1,41 @@
 # Pico HPDP DAC PEQ Raw HID protocol
 
-The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Firmware diagnostics are sent through the CDC-ACM COM port; UART stdio is disabled.
+The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. The unified firmware sends logs through CDC-ACM and mirrors them to GP0 over UART0 TX at 115200 8N1. SDK UART stdio stays disabled.
 
 Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. Unused bytes must be zero.
+
+## Direct Mode
+
+GET_INFO byte 23 is 1 when supported. Byte 24 and GET_STATUS byte 20 report the mode. Bit 0 is the requested route and bit 1 is the route selected by the DMA handler. Values are 0 for DSP, 1 for entering Direct, 2 for leaving Direct and 3 for Direct. Mode selection can precede completion of the fade-in.
+
+SET_DIRECT (0x0D) takes 0 or 1 in byte 3. Reply byte 4 gives the current mode flags. Poll GET_STATUS for completion. Warn about volume before requesting a change. The mode is independent of all saved settings and starts off at boot.
 
 ## Command packets
 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED, `0x09` SET_BASS, `0x0A` SET_LIMITER, `0x0B` GET_LIMITER, `0x0C` SET_BALANCE |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED, `0x09` SET_BASS, `0x0A` SET_LIMITER, `0x0B` GET_LIMITER, `0x0C` SET_BALANCE, `0x0D` SET_DIRECT, `0x10` to `0x14` presets |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 
 GET_BAND puts the zero-based band index in byte 3. SET_ENABLED puts 0 or 1 in byte 3. SET_BAND uses byte 3 for band index, bytes 4–7 for unsigned little-endian frequency in Hz, bytes 8–9 for signed little-endian gain in centi-dB, bytes 10–11 for unsigned little-endian Q in milli-units, byte 12 for enabled (0 or 1), and byte 13 for filter type (`0` peaking, `1` low shelf, `2` high shelf, `3` low pass, `4` high pass, `5` band pass, `6` all pass). Existing band-enable and global-EQ-enable fields provide bypass, so command opcodes and packet layout stay unchanged. All types accept Q from 0.3 to 10. Older controllers used shelf slope S. Use the matching app. Frequency is 20 to 21608 Hz. Gain affects PK, LS and HS only.
+
+### Preset extension
+
+GET_INFO byte 22 reports 18 slots or zero on legacy firmware. GET_STATUS bytes 17, 18 and 19 report active slot, flags and an 8-bit library revision. Flag bits 0, 1 and 2 mean pending flash write, storage error and unsaved live edits. A successful command acknowledges an in-memory change. Wait for pending and error to clear before power loss.
+
+| Opcode | Request and response |
+| --- | --- |
+| 0x10 GET_PRESET | Byte 3 selects slot 0 to 17. Reply bytes 4 to 7 give active slot, flags, revision and factory count. Bytes 8 to 23 contain a zero-padded ASCII name. Empty means unused. |
+| 0x11 LOAD | Byte 3 chooses a nonempty slot. Replaces live edits. |
+| 0x12 SAVE | Byte 3 chooses user slot 8 to 17. Bytes 4 to 19 hold a printable ASCII name, 1 to 16 characters, no leading space. Zero-pad all remaining bytes. Captures live controls and selects this slot. |
+| 0x13 RENAME | Same name and slot layout as SAVE. Changes only the stored name. |
+| 0x14 DELETE | Byte 3 selects an occupied user slot. Deleting the active slot recalls Flat. |
+
+Clients confirm destructive actions before sending. GET_BAND additionally returns frequency in hundredths of a hertz at bytes 15 to 18 (uint32 LE). For SET_BAND, byte 14 equal to 1 selects this extended field. Keep the original whole-Hz field for older versions.
+
+### DSP controls
 
 SET_PREAMP takes a signed little-endian int16 in bytes 3–4, in tenths of a dB (-240 to +120). GET_INFO byte 9 signals support with 1. GET_INFO bytes 10–11 and GET_STATUS bytes 12–13 report the requested gain in the same units. A successful SET returns status 0. Older builds leave byte 9 zero.
 
@@ -40,13 +62,13 @@ GET_STATUS byte 14 reports active USB sample depth (16 or 24) or zero when idle.
 
 GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, enabled at byte 13, and filter type at byte 14. GET_STATUS returns estimated Core 0 time outside interrupt sleep as a percentage at byte 4, Core 1 DSP/audio work percentage at byte 5, and signed chip temperature in centi-degrees Celsius at bytes 6–7. GET_STATUS bytes 8 through 11 contain applied rate in Hz (uint32 little endian). SET replies acknowledge acceptance. GET_BAND reads the control copy.
 
-## Host volume and controller selection
+## Host media keys and controller selection
 
 If the first GET_INFO fails with `NotAllowedError: Failed to write the report` after an upgrade, press **Ctrl+F5** in the controller tab and reconnect. This resolved the reported Windows failure. Both HID interfaces share the same VID/PID and product name. An older controller can select the input-only interface. The original log did not identify the selected interface.
 
-Host volume uses a separate Consumer Control interface (interface 5, EP5 IN, 2 bytes every 4 ms when queued). A tap sends E9 00 for up or EA 00 for down followed by 00 00 to release the key. The controller filters for vendor usage page 0xFF00 to select the original PEQ interface.
+Host media keys use a separate Consumer Control interface (interface 5, EP5 IN, 2 bytes every 4 ms when queued). A short home-screen tap sends E9 00 for up or EA 00 for down on button release. At 800 ms a hold instead sends B5 00 for next track or B6 00 for previous track once. Each submitted key is followed by 00 00 when EP5 is ready. EP2 remains available for DSP and telemetry. The controller filters for vendor usage page 0xFF00 to select the original PEQ interface.
 
-On hardware, start with the host volume low. Tap DOWN and UP on the home screen and verify a single step per tap. Check that editing a band leaves host volume unchanged. Verify simultaneous WebHID edits, CDC logging and audio playback. Watch the logs for underruns, overruns and stalls.
+On hardware, start with the host volume low. Tap DOWN and UP on the home screen and verify a single step per tap. Hold UP and DOWN individually for two seconds each and verify one track action per hold with no volume step. Check that the wake press and menu navigation send no media keys. Verify simultaneous WebHID edits, CDC logging and audio playback. Watch the logs for underruns, overruns and stalls.
 
 Core 0 owns TinyUSB, HID/CDC control parsing, buttons, OLED, and the app-facing status response. Core 0 prepares coefficient banks for all four sample rates. Core 1 consumes snapshots at DMA boundaries. See [PEQ review](PEQ_REVIEW.md).
 
@@ -54,10 +76,10 @@ CDC carries firmware diagnostics and rejects PEQ control commands. Open the CDC 
 
 ## Controller app
 
-The interactive controller is `peq_controller.html`. It displays each filter curve and the combined response; drag a numbered graph node to change that band's frequency and gain. Use the mouse wheel over a node to change Q. Sliders, type selectors, and numeric fields edit the same band values. Device telemetry is polled every 2.5 seconds. Updates appear in the graph immediately and are coalesced into live HID reports. `peq_controller.py` is a dependency-free local HTTP launcher for the page:
+The interactive controller is `tools/Controller/peq_controller.html`. It displays each filter curve and the combined response; drag a numbered graph node to change that band's frequency and gain. Use the mouse wheel over a node to change Q. Sliders, type selectors, and numeric fields edit the same band values. Device telemetry is polled every 2.5 seconds. Updates appear in the graph immediately and are coalesced into live HID reports. `tools/Controller/peq_controller.py` is a dependency-free local HTTP launcher for the page:
 
 ```powershell
-py peq_controller.py
+py tools/Controller/peq_controller.py
 ```
 
 This opens `http://127.0.0.1:8765`, a secure localhost context accepted by WebHID in supported browsers. Keep the terminal window open while using the page.

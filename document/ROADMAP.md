@@ -1,12 +1,80 @@
 # Development roadmap
 
-This roadmap records the user's current priorities. Items below are planned unless marked implemented; it does not claim they are already in firmware.
+## V1 checkpoint, 2026-12-23
+
+The current development branch is **feature/direct-mode**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
+
+| Area | Evidence | Remaining work |
+| --- | --- | --- |
+| Direct Mode | Complete for V1. Eight formats tested in software. Paired hardware test passed on Windows at 24-bit / 96 kHz. | Further Direct scans are optional. |
+| USB playback | Windows covered all eight formats cleanly. Android covered all eight with three underruns around transitions. | Investigate Android rate changes separately from Direct verification. |
+| Endurance | Android completed 30 minutes at 24/96. Two Windows runs ended on stream closures after 1,457 and 1,100 seconds with no new audio errors. | Windows endurance remains incomplete. Equivalent full-DSP load across runs is unconfirmed. |
+| Controls | Volume and track keys worked on both platforms. Sleep and resume worked without manual recovery. | Android playback with the screen locked remains unconfirmed. |
+| Storage | Save during playback and power-cycle recall of preset, DSP and brightness passed by observation. | Log repeated writes at 96 kHz and check overwrite, rename and delete after reboot. |
+| Limiter | Earlier distortion occurred with low-impedance earphones connected directly to line out. | Repeat with a suitable amplifier before drawing conclusions. |
+
+### Next session
+
+1. Apply the agreed branding to the USB strings, controller, OLED and build outputs together.
+2. Review the open playback, storage and analog checks above. Keep generated reports local.
+3. Review the branch before merging and preparing a V1 release. Resolve USB ID requirements before distributing binaries.
+
+### Direct Mode hardware verification
+
+Implemented a volatile integer bypass with web and OLED controls. Host tests compared 2,304,000 stereo frames across the eight formats and detected injected errors on both channels. Simulated button and browser actions passed.
+
+Windows Direct Mode quick check passed at 24-bit / 96 kHz (USB report 2026-12-23 02-41-02, firmware 01cbc71-dirty). Each of ten consecutive seconds added 96,000 verified stereo frames. All 960,000 frames were non-silent with zero mismatches on either channel. No new audio errors, CDC drops or USB gaps above 2 ms. Longest gap 1,057 us. This covers steady USB PCM through DMA memory only.
+
+Windows DSP negative control succeeded (USB report 2026-12-23 02-59-50). With Direct off, user slot 1 and preamp at -3.5 dB, the comparator detected the expected PCM inequality after aligning 96 frames of lookahead. Of 960,048 stereo frames at 24-bit / 96 kHz, 959,997 left samples and 959,999 right samples differed. No new audio errors, log drops or USB gaps over 2 ms.
+
+Paired Direct check passed (USB report 2026-12-23 03-00-24). Both runs logged firmware 01cbc71-dirty, DSP comparison enabled, preset ID 8, no pending or edited flags, and -3.5 dB configured preamp at 24-bit / 96 kHz. With Direct on, all 960,000 non-silent stereo frames matched the USB reference over 10 seconds. No audio events, log drops or USB gaps above 2 ms. Longest gap 1,055 us. This verifies steady USB-to-DMA equality for this format.
+
+The user observed about 13% Core 0 load and 10% Core 1 load in Direct Mode on the controller. Earlier full-DSP playback at 96 kHz showed roughly 60% Core 1 load. These are spot readings from separate runs.
+
+- The eight-format Direct hardware scan and Android Direct verification were skipped by agreement for V1. They remain available as optional regression tests. No hardware equality claim extends beyond the tested Windows 24/96 path.
+- Listen at low volume for clicks when switching, verify restored settings and check that reboot returns to DSP. Compare Core 1 load and normal DSP timing at 96 kHz. The reference words cost 32 KiB of additional ring storage.
+- Physical I2S and host mixer behavior are outside the software comparison.
+
+### V1 branding before release
+
+Red Panda Acoustics is the manufacturer. **RP Acoustics Lab** is the companion app for the full product line. **Micin DAC** is the first product. Its name draws on Indonesian audio enthusiasts' comparison of DSP to seasoning.
+
+| Identity | Agreed name |
+| --- | --- |
+| Short brand and USB manufacturer | RP Acoustics |
+| Product and USB product string | Micin DAC |
+| Model | HPDP-01 |
+| DSP engine | Micin DSP |
+| Tagline | Season Your Sound. |
+| Informal Indonesian tagline | Tambahkan micin secukupnya. |
+| Mascot | Sleepy red panda |
+
+- [ ] Update USB manufacturer and product strings. Verify the displayed names and controller connection on Windows and Android.
+- [ ] Show Micin DAC, HPDP-01 and RP Acoustics on the OLED startup screen.
+- [ ] Brand the web controller as RP Acoustics Lab and show the connected product separately. Carry the app name into the V2 Windows and Android apps.
+- [ ] Update the firmware filename, test launcher, README, screenshots and setup instructions together. Verify that the documented UF2 path matches the build output.
+
+### Android test setup
+
+- Use the generated WAV playlist in Mornye bit-perfect mode for [USB format coverage](../README.md#eight-format-playlist-check). A single 24/96 track on repeat is suitable for endurance if the player keeps the stream open.
+- Check disconnect and reconnect separately over a direct data connection. Simultaneous charging and playback is unavailable on the current vivo setup and excluded from this test plan.
+
+## V2 companion apps, OLED and DSP
+
+- Integrate Now Playing into the Windows and Android companion apps. Send title, artist, playback state, elapsed time and duration over the existing 64-byte Raw HID EP2 pair shared with DSP control and telemetry. Keep media keys on EP5. No additional endpoint is planned.
+- Update OLED progress locally on Core 0 between host updates. Restore the home screen when metadata expires. Test Android media access during Mornye bit-perfect playback.
+- Once Now Playing and Direct Mode work, revisit the four-button layout and OLED menus. Make Direct Mode visible and distinguish it from EQ bypass. Keep volume and track controls accessible during playback. Make it easy to reach presets, PEQ and Lights, then return to the song. Check that incoming track changes never interrupt an edit and that navigation still works without a companion app.
+- Evaluate 15-band PEQ with all DSP active at 96 kHz. Measure peak DMA processing time during live changes as well as average CPU load. Keep V1 at ten bands and plan migration for saved presets.
+
+## Low-priority backlog
+
+- Keep V1 on UAC2. Selectable UAC1 compatibility is outside the V1 and V2 plans. Revisit it if a specific playback device needs it. The DAC is playback-only and has no microphone input.
 
 ## Hardware check on 2026-12-20
 
 - The user confirmed the OLED and host volume build worked on Windows after refreshing the WebHID page. Home screen controls and PEQ editing are documented in the [README](../README.md).
 - Windows detected both HID interfaces and the CDC port. The compiled UF2 descriptor check confirmed EP2 IN/OUT for PEQ and EP5 IN for volume.
-- Earlier idle logs showed about 0.55% Core 0 activity with no USB audio stream. Repeat with music playing, live PEQ edits and button input. Check for audio gaps, underruns, overruns and I2S stalls. Android host volume behavior remains unverified.
+- Earlier idle logs showed about 0.55% Core 0 activity with no USB audio stream. Repeat with music playing, live PEQ edits and button input. Check for audio gaps, underruns, overruns and I2S stalls. The later hardware check confirmed Android host volume and track controls.
 
 ## PEQ and DSP work
 
@@ -32,10 +100,10 @@ This roadmap records the user's current priorities. Items below are planned unle
 - Implemented: ten-band PEQ supports peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, and all-pass filters with live HID control and OLED/button editing. All seven types use Q from 0.3 to 10. Band/global enable controls provide bypass.
 - Preserve smooth live updates while changing filter type or parameters.
 
-## Core ownership target
+## Core ownership
 
 - Core 0: TinyUSB device stack, USB HID/CDC control handling, buttons, OLED, and app-facing status requests.
-- Core 1: real-time audio path, I2S/DMA service, and per-sample DSP/PEQ.
+- Core 1 handles DSP or integer bypass and prepares I2S buffers in the DMA interrupt. Its foreground loop writes queued flash snapshots.
 - Core 0 publishes prepared settings at most once per DMA block. See [PEQ review](PEQ_REVIEW.md).
 - Implemented in the current source: DMA audio/DSP is on Core 1 and TinyUSB/HID/control/UI is on Core 0. Verify sustained USB/audio/UI concurrency on hardware before treating the split as proven.
 
@@ -50,8 +118,8 @@ This roadmap records the user's current priorities. Items below are planned unle
 
 ## USB audio formats and board checks
 
-- Stereo PCM16 and PCM24 support 44.1, 48, 88.2 and 96 kHz. The host chooses alternate 1 for packed PCM24, alternate 2 for PCM16 and alternate 0 for idle. EP1 OUT maxima are 582 and 388 bytes respectively. Both streaming settings use the same 4-byte feedback endpoint. PCM16 samples are scaled by 256 into signed PCM24 before the existing float DSP and 32-bit I2S path.
-- Host conversion, display and DSP tests passed. For hardware validation, play each of the eight Windows formats at low volume through a line input. Switch bit depths at each rate and change rates at each depth. Check left/right order, level, EQ controls, volume keys and the USB input indicator. Use DAC Logs.cmd to confirm pcm_bits and i2s_rate. Check for rising usb_unexpected_pkt_sizes, underruns, overruns or txstall during steady playback.
+- Stereo PCM16 and PCM24 support 44.1, 48, 88.2 and 96 kHz. The host chooses alternate 1 for packed PCM24, alternate 2 for PCM16 and alternate 0 for idle. EP1 OUT maxima are 582 and 388 bytes respectively. Both streaming settings use the same 4-byte feedback endpoint. PCM16 samples are scaled by 256 into signed PCM24 before the choice of float DSP or integer bypass. Both feed 32-bit I2S slots.
+- Host conversion, display and DSP tests passed. For hardware validation, play each of the eight Windows formats at low volume through a line input. Switch bit depths at each rate and change rates at each depth. Check left/right order, level, EQ controls, volume keys and the USB input indicator. Use the root test launcher, option 2, to confirm pcm_bits and i2s_rate. Check for rising usb_unexpected_pkt_sizes, underruns, overruns or txstall during steady playback.
 - Nominal USB payload bytes per second at 44.1/48/88.2/96 kHz are 176400/192000/352800/384000 for 16-bit and 264600/288000/529200/576000 for 24-bit. Feedback can cause small variations.
 - At 150 MHz, 48/96 kHz use fixed Q8 dividers 6250/3125. The 44.1/88.2 kHz clocks alternate between 6802 and 6803 or 3401 and 3402 respectively. Each 48-frame block gives Core 1 just 500 microseconds at 96 kHz. Check max_irq_us and listen for interruptions while dragging PEQ controls with all effects on.
 - Host tests verify the average divider and a +6 dB 8 kHz peak after rate changes without resending PEQ settings.
@@ -68,14 +136,51 @@ Windows USB playback, 150 MHz system clock, firmware `9173728-dirty` before the 
 
 Both runs started and ended with a since-boot IRQ peak of 464 us. The tests cannot attribute that peak to a particular rate. The 96 kHz correction approached the 400 ppm limit. Check sustained feedback and live slider changes during a longer run. The logs do not establish DSP settings, analog quality or coverage of the two high-rate PCM16 formats.
 
-## V2 candidate
+#### Android playback
 
-- Evaluate 15-band PEQ at 96 kHz with all DSP active and live slider changes. Check worst-case DMA timing as well as average load. Keep V1 at 10 bands and include a version and band count in the preset format.
+The tester reported using Spotify and Mornye on a **vivo V25e running Funtouch OS 14**. The UART report records one continuous 300-second run at 24-bit/96 kHz on firmware `024185f-dirty` with the Warm preset and -4 dB preamp. It does not identify the active app or the original audio format. The measured format describes the USB stream reaching the DAC.
 
-## Next steps
+The run passed with zero new underruns, overruns, TX stalls, unexpected packets or UART drops. The longest USB gap was 1,031 microseconds. Feedback correction ranged from 103 to 123 ppm. The since-boot IRQ peak remained at 439 microseconds.
 
-- Channel balance is on the development branch. Core 1 ramps the signed position over 128 frames after stereo processing and before linked limiting. Check left/right output, center reset, OLED to app synchronization and 96 kHz timing on hardware before merging.
-- Design the OLED and controller preset screens together. Plan for named slots, a clear active preset and unsaved edits, save/recall, overwrite confirmation and restoring settings after power loss. Include balance with PEQ and the other DSP settings.
+#### Android format sweep, 2026-12-22
 
+The Mornye FLAC retest on the vivo V25e (UART report 22-46-27, firmware `024185f-dirty`) observed all eight USB formats in playlist order. Both PCM16 and packed PCM24 reached 44.1, 48, 88.2 and 96 kHz. Each had 35 consecutive clean seconds except 24/96, where the scan finished at the ten-second target. This measures negotiated USB formats only. The earlier Mornye WAV sweep stayed at PCM16.
 
-- The firmware now executes from SRAM. Verify continuity during flash writes when implementing preset storage.
+The sweep failed on three underruns. At iterations 153 and 225 the counter rose in the same reporting interval as the 16/96 to 24/44.1 and 24/48 to 24/88.2 changes. At iteration 261 the stream returned to PREFILL just before 24/88.2 changed to 24/96. No overruns, I2S stalls, malformed packets, measured USB gaps over 2 ms, UART drops or missing reports. Investigate timing of the last packet, ring starvation and host interface closure before changing underrun classification.
+
+#### Windows format sweep, 2026-12-22
+
+The USB report at 23-00-23 on firmware `024185f-dirty` covered all eight formats but failed during steady 24-bit playback. Four reported packet lengths (76, 346, 340 and 388 bytes at iterations 246, 307, 317 and 347) were each 188 bytes below a plausible packet size. Two callback gaps exceeded 2 ms at 88.2 kHz (2.002 and 18.020 ms). There were no underruns, overruns or I2S stalls.
+
+Windows showed a Generic USB Hub (05E3:0610) upstream after the failed run and a direct root hub connection after the repeat. These observations suggest the USB path may matter. They do not establish the cause.
+
+The 23-10-41 repeat on the same reported firmware passed all eight Windows USB formats. Seven ran clean for 35 seconds each and 24-bit / 96 kHz reached 10 seconds. The longest reported callback gap was 1.108 ms. There were no unexpected packet sizes, underruns, overruns, I2S stalls, log drops or missing intervals. This checks USB format coverage only. Sample accuracy remains unverified and Android transition underruns remain open.
+
+#### Windows 24-bit / 96 kHz stress run, 2026-12-22
+
+USB report 23-30-34 on `024185f-dirty` ended INCOMPLETE at 1457/1800 seconds. No new audio errors, CDC drops or USB gaps over 2 ms. Longest gap 1088 us, since-boot IRQ peak unchanged at 466 us. The host repeatedly closed and reopened the stream roughly every 245-246 seconds. The final sample caught alt 0, PCM bits 0 and PREFILL. Earlier restarts fell between samples. Repeat with a single continuous track longer than 30 minutes to avoid player loop boundaries.
+
+#### Android 24-bit / 96 kHz playback, 2026-12-23
+
+UART report 00-07-07 on `024185f-dirty` passed 1800/1800 seconds. All stream closures preceded the first telemetry interval. No new underruns, overruns, I2S stalls, unexpected packets, UART drops or gaps over 2 ms. Longest gap 1048 us, maximum absolute feedback 124 ppm, since-boot IRQ peak unchanged at 340 us against a 500 us block budget.
+
+User slot 1 (ID 8) remained selected with 0 dB preamp and no reported pending, error or edited flags. The earlier Windows run used ID 6 with edits and -7.6 dB preamp at the end. Full DSP settings are absent from UART telemetry, so this validates sustained playback without establishing equivalent DSP load or a successful save during playback.
+
+#### User-reported hardware checks, 2026-12-22
+
+- Windows and Android passed volume up/down and next/previous track controls.
+- Sleep and resume worked without manual recovery. Android screen-locked playback was not separately confirmed.
+- The DAC recovered from repeated intermittent connections with a loose OTG adapter. The user observed no corruption. This was an informal recovery check. No controlled direct-cable cycle count or flash integrity check was recorded.
+
+## Preset implementation and validation
+
+- The user reported channel balance working on hardware. Core 1 ramps the signed position over 128 frames after stereo processing and before linked limiting.
+- Preset format v1 stores ten user slots with room for 15 band records per slot. The factory curves are compiled into the firmware. A 2816-byte bank contains one header page and ten slot pages. Core 0 rotates through 16 sectors starting at flash offset `0xFF0000`. Boot checks the format, CRC32 and field ranges and selects the latest valid generation. The previous sector stays intact during the next write.
+- The live-save test build publishes a snapshot after one second without another queued change. Core 1 programs flash from SRAM with DMA interrupts enabled. Playback during writes has been observed on hardware. A logged run is still needed to quantify continuity. The home screen and controller distinguish pending writes from unsaved edits. LED and OLED levels are global. Screen sleep is temporary.
+- Host tests exercised all slots, rotation, interrupted writes, corrupted data, boot recall, OLED navigation and simulated controller actions. For follow-up, log repeated 96 kHz preset changes and USB reconnection. Keep the physical flash test separate from simulated recovery tests.
+
+- 2026-12-23 hardware feedback confirmed that saving during playback worked. The user noticed no interruption while using the web controller. No matching write log was available to verify audio continuity. The user confirmed that the saved preset, DSP settings and brightness survived a power cycle.
+
+## V1.5 diagnostics plan
+
+V1 uses a single Pico HPDP DAC.uf2 for Windows and Android with USB CDC and GP0 UART TX logs enabled together. For V1.5, add an OLED Debug setting to switch between normal and diagnostic use without reflashing. Keep USB audio and HID controls available in either mode.

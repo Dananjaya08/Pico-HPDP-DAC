@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-only
+import io
+import unittest
+from dac_tools import DirectCheck, FormatSweep, records, FIELDS
+
+
+def report(i, bits=24, rate=96000, **fields):
+    row = dict.fromkeys(FIELDS, 0)
+    row.update(iteration=i, uptime_ms=i*1000, state="RUN", pcm_bits=bits,
+               i2s_rate=rate, uart_tx_drops=0, direct=3, direct_run=0,
+               checked=(i+1)*rate, nonzero=i+1, mismatch_l=0, mismatch_r=0)
+    row["usb_rx_bytes/s"] = rate * bits // 4
+    row.update(fields)
+    return row
+
+
+class DirectTests(unittest.TestCase):
+    def test_serial_and_timed(self):
+        for uart in (True, False):
+            test = DirectCheck(uart)
+            for i in range(11):
+                row = report(i)
+                text = ""
+                for prefix in ("iteration", "uart_tx_drops", "direct", "cdc_rx_lines", "usb_rx_bytes/s", "i2s_rate"):
+                    keys = [prefix]
+                    if prefix == "iteration":
+                        keys += ["uptime_ms"]
+                    if prefix == "direct":
+                        keys += ["direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"]
+                    if prefix == "i2s_rate":
+                        keys += ["state", "pcm_bits", "max_irq_us", "txstall", "underruns"]
+                    if prefix == "usb_rx_bytes/s":
+                        keys += ["usb_gaps_over_2ms", "usb_gap_max_us", "feedback_ppm", "overruns",
+                                 "usb_unexpected_pkt_sizes", "cdc_tx_queue_drops"]
+                    text += " ".join(f"{k}={row.get(k,0)}" for k in keys)+"\r\n"
+                port = io.BytesIO(text.encode())
+                port.in_waiting = len(text)
+                self.assertEqual(test.update(next(records(port, io.StringIO()))), i==10)
+            self.assertTrue(test.summary().startswith("PASS"))
+            self.assertEqual(test.frames,960000)
+
+    def test_failures(self):
+        for fault in (dict(direct=0),dict(direct_run=1),dict(checked=1),dict(underruns=1),
+                      dict(mismatch_l=1),dict(mismatch_r=1),dict(usb_gaps_over_2ms=1)):
+            test = DirectCheck()
+            test.update(report(0))
+            for i in range(1,12):
+                if test.update(report(i,**fault)):
+                    break
+            self.assertFalse(test.summary().startswith("PASS"))
+            if any(k.startswith("mismatch") for k in fault):
+                self.assertTrue(test.summary().startswith("FAIL"))
+        test = DirectCheck()
+        for i in range(11):
+            test.update(report(i,nonzero=0))
+        self.assertTrue(test.summary().startswith("INCOMPLETE"))
+
+    def test_dsp_window(self):
+        for uart in (False, True):
+            for changes in (0, 71000):
+                test = DirectCheck(uart)
+                for i in range(11):
+                    row = report(i, direct=0, dsp_compare="1",
+                                 mismatch_l=1300+i*changes, mismatch_r=600+i*changes)
+                    self.assertEqual(test.update(row), i == 10)
+                result = test.summary()
+                self.assertTrue(result.startswith(("FAIL" if changes else "PASS")+" | DSP PCM equality"))
+                self.assertIn("96 frames", result)
+                self.assertEqual((test.left,test.right), (changes*10,changes*10))
+        test = DirectCheck()
+        self.assertTrue(test.update(report(0, direct=0, checked=0)))
+        self.assertIn("updated UF2",test.summary())
+        test = DirectCheck()
+        self.assertFalse(test.update(report(0, direct=0, dsp_compare=1)))
+        self.assertTrue(test.update(report(1, direct=3)))
+        self.assertTrue(test.summary().startswith("INCOMPLETE"))
+
+    def test_playlist(self):
+        test = FormatSweep(direct=True)
+        for n,(bits,rate) in enumerate(test.formats):
+            for i in range(11):
+                done = test.update(report(n*11+i,bits,rate,direct_run=n,checked=(i+1)*rate))
+        self.assertTrue(done)
+        self.assertTrue(test.summary().startswith("PASS"))
+        test = FormatSweep(direct=True)
+        for i in range(15):
+            test.update(report(i,checked=0))
+        self.assertEqual(max(test.best.values()),0)
+        self.assertTrue(test.update(report(15,mismatch_r=1)))
+        self.assertTrue(test.summary().startswith("FAIL"))
+
+
+if __name__ == "__main__":
+    unittest.main()

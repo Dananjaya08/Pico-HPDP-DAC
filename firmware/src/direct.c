@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "direct.h"
+#include "i2s_tone_config.h"
+#include "peq.h"
+#include "limiter.h"
+#include <stdatomic.h>
+
+static atomic_bool requested, selected;
+static bool bypass, switching;
+static unsigned count;
+// References wait in a separate FIFO. The DSP limiter delays audio even
+// when its gain processing is disabled. Direct Mode never uses this FIFO.
+static struct { uint32_t r, l; } history[LIMITER_MAX_DELAY];
+static unsigned delay, cursor, primed;
+static uint32_t reference[I2S_TONE_WORDS_PER_DMA_BUFFER];
+static direct_stats_t totals;
+static atomic_uint sequence, run, frames, nonzero, left_errors, right_errors;
+
+void direct_request(bool enable) { requested = enable; }
+unsigned direct_status(void) { return (unsigned)requested | ((unsigned)selected << 1); }
+
+direct_stats_t direct_stats(void)
+{
+    // Single writer on Core 1. The reader retries if publication overlapped.
+    for (;;) {
+        unsigned first = sequence;
+        if (first & 1u) continue;
+        direct_stats_t s = {run, frames, nonzero, left_errors, right_errors};
+        if (sequence == first) return s;
+    }
+}
+
+void direct_begin_block(i2s_audio_fade_t *fade, uint32_t rate)
+{
+    count = 0;
+    bool target = requested;
+    if (target != bypass && !fade->level_q15) {
+        bypass = target;
+        peq_reset_history();
+        limiter_reset(rate);
+        selected = bypass;
+    }
+    switching = target != bypass;
+    const unsigned latency = bypass ? 0u : limiter_delay_frames(rate);
+    if (delay != latency || switching || !fade->level_q15) {
+        cursor = primed = 0;
+        delay = latency;
+    }
+    // Consume pending settings even when bypassed to keep live edits available.
+    peq_begin_block();
+    limiter_begin_block();
+}
+
+void direct_advance(i2s_audio_fade_t *fade)
+{
+    i2s_audio_fade_advance(fade, !switching);
+}
+
+void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
+{
+    int32_t left = frame->left, right = frame->right;
+    if (!bypass) {
+        float l, r;
+        peq_process_float(left, right, &l, &r);
+        limiter_process(&l, &r);
+        left = peq_to_pcm24(l);
+        right = peq_to_pcm24(r);
+    }
+    if (fade == I2S_AUDIO_FADE_MAX_Q15 && !switching) {
+        uint32_t r = frame->usb_right, l = frame->usb_left;
+        if (delay) {
+            unsigned slot = cursor;
+            if (++cursor == delay) cursor = 0;
+            r = history[slot].r;
+            l = history[slot].l;
+            history[slot].r = frame->usb_right;
+            history[slot].l = frame->usb_left;
+        }
+        if (primed < delay) {
+            ++primed;
+        } else {
+            reference[2 * count] = r;
+            reference[2 * count + 1] = l;
+            ++count;
+        }
+        i2s_pack_frame(left, right, dst);
+        return;
+    }
+    cursor = primed = 0;
+    i2s_pack_frame(i2s_audio_scale_sample(left, fade), i2s_audio_scale_sample(right, fade), dst);
+}
+
+void direct_end_block(const volatile uint32_t *dma)
+{
+    // Only compare entire steady blocks. Read back actual DMA memory before
+    // rearming the channel. A flush, fade or gap breaks the measurement run.
+    if (count != I2S_TONE_FRAMES_PER_DMA_BUFFER) {
+        if (!totals.frames) return;
+        totals = (direct_stats_t){.run = totals.run + 1u};
+    } else {
+        for (unsigned i=0; i<count*2; i+=2) {
+            totals.right_errors += dma[i] != reference[i];
+            totals.left_errors += dma[i+1] != reference[i+1];
+            totals.nonzero += (reference[i] | reference[i+1]) != 0;
+        }
+        totals.frames += count;
+    }
+    unsigned prior = sequence;
+    sequence = prior + 1u;
+    run = totals.run;
+    frames = totals.frames;
+    nonzero = totals.nonzero;
+    left_errors = totals.left_errors;
+    right_errors = totals.right_errors;
+    sequence = prior + 2u;
+}

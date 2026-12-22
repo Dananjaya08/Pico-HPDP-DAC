@@ -1,0 +1,109 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1140" viewBox="0 0 1440 1140" role="img" aria-labelledby="title desc"><title id="title">Micin DAC · V1 audio signal path</title><desc id="desc">Follow the numbered stages from USB playback through the RP2350 and PCM5102A to stereo line out. EQ bypass skips only stage 06. Direct Mode bypasses stages 05 through 12 except for transition fades.</desc>
+<defs><marker id="a162f42" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a176298" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#176298" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a995016" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#995016" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a8045ad" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#8045ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<rect x="0" y="0" width="1440" height="1140" rx="0" fill="#fbfcfd" stroke="none" stroke-width="1.5"/>
+<text x="48" y="45" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#116b51" text-anchor="start" letter-spacing="2">RP ACOUSTICS    /    HPDP-01</text>
+<text x="46" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="54" font-weight="750" fill="#162f42" text-anchor="start" letter-spacing="0">Micin DAC</text>
+<text x="350" y="101" font-family="Segoe UI, Arial, sans-serif" font-size="43" font-weight="400" fill="#41586a" text-anchor="start" letter-spacing="0">Audio signal flow</text>
+<text x="1392" y="48" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#162f42" text-anchor="end" letter-spacing="1.4">V1   /   RP2350</text>
+<text x="1392" y="95" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="500" fill="#41586a" text-anchor="end" letter-spacing="0">16 / 24-bit stereo   ·   44.1 / 48 / 88.2 / 96 kHz</text>
+<rect x="32" y="140" width="1376" height="238" rx="24" fill="#e7f3fc" stroke="#b1d3ec" stroke-width="1.5"/>
+<rect x="32" y="400" width="1376" height="395" rx="24" fill="#e2f5ec" stroke="#a5d7c1" stroke-width="1.5"/>
+<rect x="32" y="817" width="1376" height="204" rx="24" fill="#edf1f5" stroke="#c9d4df" stroke-width="1.5"/>
+<text x="60" y="177" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#176298" text-anchor="start" letter-spacing="1.4">CORE 0    /    USB INPUT</text>
+<text x="60" y="439" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#116b51" text-anchor="start" letter-spacing="1.4">CORE 1    /    MICIN DSP</text>
+<text x="1125" y="439" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="600" fill="#116b51" text-anchor="end" letter-spacing="0">32-bit float   ·   48 stereo frames per block</text>
+<text x="60" y="856" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#41586a" text-anchor="start" letter-spacing="1.4">OUTPUT    /    DMA TO ANALOG</text>
+<rect x="60" y="233" width="300" height="115" rx="14" fill="#ffffff" stroke="#b5c6d3" stroke-width="1.5"/>
+<text x="210" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">01   Host player</text>
+<text x="210" y="302" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Windows or Android</text>
+<text x="210" y="327" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Sends stereo PCM</text>
+<rect x="400" y="233" width="300" height="115" rx="14" fill="#ffffff" stroke="#81b9df" stroke-width="1.5"/>
+<text x="550" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">02   USB Audio 2.0</text>
+<text x="550" y="302" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">TinyUSB  ·  EP1 OUT</text>
+<text x="550" y="327" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Checks incoming packets</text>
+<rect x="740" y="233" width="300" height="115" rx="14" fill="#ffffff" stroke="#81b9df" stroke-width="1.5"/>
+<text x="890" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">03   PCM decoder</text>
+<text x="890" y="302" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Unpacks left and right</text>
+<text x="890" y="327" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">to signed 24-bit values</text>
+<rect x="1080" y="233" width="300" height="115" rx="14" fill="#ffffff" stroke="#81b9df" stroke-width="1.5"/>
+<text x="1230" y="269" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">04   Ring buffer</text>
+<text x="1230" y="302" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">4,096 stereo frames</text>
+<text x="1230" y="327" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Shared between cores</text>
+<rect x="1080" y="487" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="1230" y="523" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">05   Preamp</text>
+<text x="1230" y="556" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Converts PCM to float</text>
+<text x="1230" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">and applies input gain</text>
+<rect x="740" y="487" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="890" y="523" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">06   Parametric EQ</text>
+<text x="890" y="556" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">10 biquad filters in series</text>
+<text x="890" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Independent band settings</text>
+<rect x="400" y="487" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="550" y="523" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">07   Bass boost</text>
+<text x="550" y="556" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Adds low-frequency gain</text>
+<text x="550" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">after the EQ stage</text>
+<rect x="60" y="487" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="210" y="523" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">08   Crossfeed</text>
+<text x="210" y="556" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Blends low frequencies</text>
+<text x="210" y="581" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">between channels</text>
+<rect x="60" y="647" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="210" y="683" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">09   Stereo width</text>
+<text x="210" y="716" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Scales the side signal</text>
+<text x="210" y="741" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">before rebuilding L and R</text>
+<rect x="400" y="647" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="550" y="683" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">10   Balance</text>
+<text x="550" y="716" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Attenuates the left</text>
+<text x="550" y="741" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">or right channel</text>
+<rect x="740" y="647" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="890" y="683" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">11   Linked limiter</text>
+<text x="890" y="716" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">≈1 ms lookahead</text>
+<text x="890" y="741" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">−1 dBFS ceiling when on</text>
+<rect x="1080" y="647" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="1230" y="683" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">12   PCM output</text>
+<text x="1230" y="716" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Clamp to 24-bit PCM</text>
+<text x="1230" y="741" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Apply transition fades</text>
+<rect x="1080" y="878" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="1230" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">13   DMA buffers</text>
+<text x="1230" y="947" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Pack 24 bits into 32-bit slots</text>
+<text x="1230" y="972" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Alternate two buffers</text>
+<rect x="740" y="878" width="300" height="115" rx="14" fill="#ffffff" stroke="#74c0a2" stroke-width="1.5"/>
+<text x="890" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">14   PIO0  ·  I²S</text>
+<text x="890" y="947" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">GP2 BCK   ·   GP3 LRCK</text>
+<text x="890" y="972" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">GP4 DIN   ·   64 × fs</text>
+<rect x="400" y="878" width="300" height="115" rx="14" fill="#ffffff" stroke="#b5c6d3" stroke-width="1.5"/>
+<text x="550" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">15   PCM5102A</text>
+<text x="550" y="947" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">Converts digital samples</text>
+<text x="550" y="972" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">to analog left and right</text>
+<rect x="60" y="878" width="300" height="115" rx="14" fill="#ffffff" stroke="#b5c6d3" stroke-width="1.5"/>
+<text x="210" y="914" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">16   Stereo line out</text>
+<text x="210" y="947" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">To a headphone amplifier</text>
+<text x="210" y="972" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#41586a" text-anchor="middle" letter-spacing="0">or powered speakers</text>
+<path d="M361 290h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M701 290h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1041 290h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M399 544h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M739 544h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1079 544h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M361 704h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M701 704h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1041 704h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M399 935h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M739 935h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1079 935h-34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1230 349V482" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M210 603V642" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1230 763V873" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M1230 232V206H210V228" stroke="#176298" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a176298)"/>
+<rect x="429" y="187" width="582" height="34" rx="0" fill="#e7f3fc" stroke="none" stroke-width="1.5"/>
+<text x="720" y="212" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="600" fill="#176298" text-anchor="middle" letter-spacing="0">EP1 IN feedback   ·   Target buffer fill of 2,048 frames</text>
+<path d="M1060 544V465H720V541" stroke="#995016" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a995016)"/>
+<rect x="790" y="448" width="200" height="32" rx="0" fill="#e2f5ec" stroke="none" stroke-width="1.5"/>
+<text x="890" y="471" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#995016" text-anchor="middle" letter-spacing="0">EQ bypass</text>
+<path d="M1230 392H1395V837H1315V873" stroke="#8045ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a8045ad)"/>
+<text x="48" y="1069" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#995016" text-anchor="start" letter-spacing="0">EQ bypass skips only stage 06.</text>
+<text x="414" y="1069" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#8045ad" text-anchor="start" letter-spacing="0">Direct Mode routes PCM from 04 to 13, retaining transition fades.</text>
+<text x="48" y="1108" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#41586a" text-anchor="start" letter-spacing="0">RP Acoustics Lab changes settings over Raw HID. USB audio travels separately on the same cable.</text>
+<text x="1392" y="1108" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#116b51" text-anchor="end" letter-spacing="1.3">USB PLAYBACK   /   V1</text>
+</svg>

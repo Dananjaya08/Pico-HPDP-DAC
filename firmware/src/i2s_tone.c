@@ -10,6 +10,7 @@
 #include "audio_ring.h"
 #include "i2s_audio.h"
 #include "peq.h"
+#include "direct.h"
 #include "presets.h"
 #include "limiter.h"
 #include "system_monitor.h"
@@ -113,19 +114,6 @@ static void apply_audio_rate_from_dma_irq(uint32_t rate_hz)
     peq_set_sample_rate(rate_hz);
 }
 
-static void pack_stream_frame(
-    const audio_frame_t *frame,
-    uint32_t fade_level,
-    uint32_t *destination)
-{
-    float l, r;
-    peq_process_float(frame->left, frame->right, &l, &r);
-    limiter_process(&l, &r);
-    // Fade the samples leaving lookahead, including the final rate-change block.
-    const int32_t left = i2s_audio_scale_sample(peq_to_pcm24(l), fade_level);
-    const int32_t right = i2s_audio_scale_sample(peq_to_pcm24(r), fade_level);
-    i2s_pack_frame(left, right, destination);
-}
 static void fill_rate_change_fade_out(
     uint32_t channel_index,
     bool audio_stream_active)
@@ -192,13 +180,12 @@ static void dma_irq_handler(void)
 
         dma_irqn_acknowledge_channel(0, channel);
         ++dma_blocks;
-        peq_begin_block();
-        limiter_begin_block();
 
         if (audio_ring_consume_flush_from_dma_irq()) {
             stream_state = I2S_TONE_STATE_PREFILL;
             i2s_audio_fade_reset(&stream_fade);
         }
+        direct_begin_block(&stream_fade, audio_rate_hz);
         const bool audio_stream_active = audio_ring_stream_active();
         if (audio_stream_active) {
             tone_test_disabled = true;
@@ -290,7 +277,7 @@ static void dma_irq_handler(void)
                             break;
                         }
 
-                        i2s_audio_fade_advance(&stream_fade, true);
+                        direct_advance(&stream_fade);
                         uint32_t *const destination =
                             &dma_buffers[channel_index][frame_index * 2u];
                         pack_stream_frame(&frame, stream_fade.level_q15, destination);
@@ -315,6 +302,7 @@ static void dma_irq_handler(void)
         if (!rate_changed) {
             advance_i2s_divider();
         }
+        direct_end_block(source);
         dma_channel_set_read_addr(channel, source, false);
         dma_channel_set_trans_count(
             channel, I2S_TONE_WORDS_PER_DMA_BUFFER, false);

@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Micin DAC | Explore the system</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f9fc;color:#162f42;font:16px/1.45 "Segoe UI",Arial,sans-serif}
+header{position:sticky;top:0;background:white;box-shadow:0 2px 16px #162f4214;z-index:2}
+nav,header p{display:flex;align-items:center;max-width:1440px;margin:auto;padding:12px 3vw;gap:10px;flex-wrap:wrap}
+header p{padding-top:0;color:#42576b;font-size:15px}strong{margin-right:10px}
+button{border:1px solid #bed0dd;border-radius:24px;padding:8px 15px;color:#162f42;background:#fff;font:600 15px "Segoe UI",Arial,sans-serif;cursor:pointer}
+button[aria-pressed=true]{background:#162f42;color:white}button:focus-visible{outline:3px solid #3b9cc9}
+button[data-mode=direct][aria-pressed=true]{background:#8045ad}
+button[data-mode=eq][aria-pressed=true]{background:#995016}
+button[data-mode=normal][aria-pressed=true]{background:#116b51}
+main{overflow-x:auto}svg{display:block;margin:auto;width:100%;height:auto;max-width:1440px;min-width:1020px}
+svg g{transition:opacity .18s}
+body[data-view=normal] :is(.eqroute,.directroute),body[data-view=eq] :is(.peq,.directroute),body[data-view=direct] :is(.processed,.eqroute){opacity:.11}
+body[data-view=direct] .directroute path,body[data-view=eq] .eqroute path{stroke-width:5;stroke-dasharray:none}
+@media(max-width:720px){nav{gap:5px}button{font-size:13px;padding:6px 10px}header p{font-size:13px}strong{font-size:14px;width:100%}}
+@page{size:320mm 432mm;margin:0}
+@media print{header{display:none}main{overflow:visible}svg{width:320mm;height:432mm;min-width:0;max-width:none}svg g{opacity:1!important}}
+</style>
+<body data-view="all">
+<header><nav aria-label="Highlight a path in the diagram">
+<strong>Explore playback</strong>
+<button data-mode="all" aria-pressed="true">All paths</button>
+<button data-mode="normal" aria-pressed="false">Normal DSP</button>
+<button data-mode="eq" aria-pressed="false">EQ bypass</button>
+<button data-mode="direct" aria-pressed="false">Direct Mode</button>
+</nav><p role="status" id="explain">Choose a route to highlight it in section 02. This diagram works offline and does not change the DAC.</p></header>
+<main><svg xmlns="http://www.w3.org/2000/svg" width="1600" height="2160" viewBox="0 0 1600 2160" role="img" aria-labelledby="name overview"><title id="name">Micin DAC | Full system map</title><desc id="overview">RP2350 boot, UAC2 stereo, three processing routes, hardware, controls, flash and diagnostic flows. Arrows show data or commands.</desc>
+<defs><marker id="a162f42" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a176298" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#176298" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a995016" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#995016" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<defs><marker id="a8045ad" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto"><path d="M1 1L12 7L1 13" stroke="#8045ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></marker></defs>
+<rect x="0" y="0" width="1600" height="2160" rx="0" fill="#f7f9fc" stroke="none" stroke-width="1.5"/>
+<text x="44" y="43" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#116b51" text-anchor="start" letter-spacing="2.3">RP ACOUSTICS     /     HPDP-01</text>
+<text x="40" y="100" font-family="Segoe UI, Arial, sans-serif" font-size="55" font-weight="750" fill="#162f42" text-anchor="start" letter-spacing="0">Micin DAC</text>
+<text x="337" y="99" font-family="Segoe UI, Arial, sans-serif" font-size="46" font-weight="400" fill="#506577" text-anchor="start" letter-spacing="0">System flow</text>
+<text x="1556" y="45" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#506577" text-anchor="end" letter-spacing="1.7">V1   /   DIRECT MODE TEST BUILD</text>
+<text x="1556" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="600" fill="#162f42" text-anchor="end" letter-spacing="0">Waveshare RP2350-Plus   ·   150 MHz   ·   520 KiB SRAM   ·   16 MiB flash</text>
+<rect x="46" y="122" width="24" height="19" rx="5" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="80" y="139" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="650" fill="#176298" text-anchor="start" letter-spacing="0">Core 0  /  USB + controls</text>
+<rect x="357" y="122" width="24" height="19" rx="5" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="391" y="139" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="650" fill="#116b51" text-anchor="start" letter-spacing="0">Core 1  /  audio + flash worker</text>
+<rect x="732" y="122" width="24" height="19" rx="5" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="766" y="139" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="650" fill="#162f42" text-anchor="start" letter-spacing="0">Shared data or hardware</text>
+<rect x="1060" y="122" width="24" height="19" rx="5" fill="#fff2db" stroke="#e7c58a" stroke-width="1.5"/>
+<text x="1094" y="139" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="650" fill="#995016" text-anchor="start" letter-spacing="0">EQ bypass</text>
+<rect x="1260" y="122" width="24" height="19" rx="5" fill="#f3eaff" stroke="#c3a4df" stroke-width="1.5"/>
+<text x="1294" y="139" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="650" fill="#8045ad" text-anchor="start" letter-spacing="0">Direct Mode</text>
+<rect x="44" y="174" width="47" height="36" rx="8" fill="#162f42" stroke="none" stroke-width="1.5"/>
+<text x="67.5" y="200" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="white" text-anchor="middle" letter-spacing="0">01</text>
+<text x="108" y="204" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Power on and restore</text>
+<text x="1556" y="202" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="end" letter-spacing="0">The firmware runs from SRAM so both cores can keep working during flash writes.</text>
+<rect x="40" y="224" width="1520" height="167" rx="21" fill="#ffffff" stroke="#d4dfe6" stroke-width="1.5"/>
+<rect x="64" y="243" width="338" height="101" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="274.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">USB power + boot</text>
+<text x="233" y="304.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Copy firmware into SRAM</text>
+<text x="233" y="328.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Start clocks and UART0</text>
+<rect x="442" y="243" width="338" height="101" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="274.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Core 0 initializes</text>
+<text x="611" y="304.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Start TinyUSB and PEQ</text>
+<text x="611" y="328.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Read 16 preset sectors</text>
+<path d="M406 293.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="243" width="338" height="101" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="274.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Restore settings</text>
+<text x="989" y="304.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Latest valid bank or defaults</text>
+<text x="989" y="328.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Direct Mode starts off</text>
+<path d="M784 293.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="243" width="338" height="101" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="274.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Start both loops</text>
+<text x="1367" y="304.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Core 0 handles USB and UI</text>
+<text x="1367" y="328.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Core 1 runs PIO and DMA</text>
+<path d="M1162 293.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<text x="800" y="374" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="middle" letter-spacing="0">Before the first USB stream, the board can play a test tone after 200 ms. USB playback disables the tone until reboot.</text>
+<rect x="44" y="418" width="47" height="36" rx="8" fill="#162f42" stroke="none" stroke-width="1.5"/>
+<text x="67.5" y="444" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="white" text-anchor="middle" letter-spacing="0">02</text>
+<text x="108" y="448" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Playback and monitoring</text>
+<text x="1556" y="446" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="end" letter-spacing="0">USB Full Speed   /   Stereo PCM   /   16 or 24 bits   /   44.1, 48, 88.2 or 96 kHz</text>
+<rect x="40" y="468" width="1520" height="637" rx="21" fill="#ffffff" stroke="#d4dfe6" stroke-width="1.5"/>
+<path d="M1367 535V497H233V530" stroke="#176298" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a176298)"/>
+<rect x="461" y="479" width="678" height="36" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="800" y="504" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="600" fill="#176298" text-anchor="middle" letter-spacing="0">EP1 IN   ·   Buffer feedback adjusts host pacing toward 2,048 frames</text>
+<rect x="64" y="535" width="338" height="110" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="571" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Windows or Android</text>
+<text x="233" y="601" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Player or system mixer</text>
+<text x="233" y="625" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Host sets rate via EP0</text>
+<rect x="442" y="535" width="338" height="110" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="571" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">UAC2  /  EP1 OUT</text>
+<text x="611" y="601" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">TinyUSB receives packets</text>
+<text x="611" y="625" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Check size and frame alignment</text>
+<path d="M406 590h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="535" width="338" height="110" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="571" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Decode stereo PCM</text>
+<text x="989" y="601" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Align 16 / 24-bit samples</text>
+<text x="989" y="625" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Keep original USB references</text>
+<path d="M784 590h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="535" width="338" height="110" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="571" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Shared ring buffer</text>
+<text x="1367" y="601" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">4,096 stereo frames</text>
+<text x="1367" y="625" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Start after 1,536 frames</text>
+<path d="M1162 590h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<g class="processed">
+<path d="M1465 646V726" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<text x="69" y="692" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#116b51" text-anchor="start" letter-spacing="1">CORE 1    /    48 FRAMES PER DMA BLOCK</text>
+<g class="processed">
+<rect x="64" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="161" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Limiter</text>
+<text x="161" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Linked L + R</text>
+</g>
+<g class="processed">
+<rect x="277" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="374" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Balance</text>
+<text x="374" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Attenuate L or R</text>
+</g>
+<g class="processed">
+<path d="M276 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="processed">
+<rect x="490" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="587" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Width</text>
+<text x="587" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Scale side</text>
+</g>
+<g class="processed">
+<path d="M489 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="processed">
+<rect x="703" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="800" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Crossfeed</text>
+<text x="800" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Blend lows</text>
+</g>
+<g class="processed">
+<path d="M702 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="processed">
+<rect x="916" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="1013" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Bass boost</text>
+<text x="1013" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Low shelf</text>
+</g>
+<g class="processed">
+<path d="M915 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="peq processed">
+<rect x="1129" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="1226" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">10-band PEQ</text>
+<text x="1226" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Biquad filters</text>
+</g>
+<g class="peq processed">
+<path d="M1128 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="processed">
+<rect x="1342" y="732" width="194" height="88" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="1439" y="770" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Preamp</text>
+<text x="1439" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Float gain</text>
+</g>
+<g class="peq processed">
+<path d="M1341 776h-15" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="eqroute">
+<path d="M1398 732V699H1050V727" stroke="#995016" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a995016)"/>
+<rect x="1144" y="681" width="139" height="32" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="1213" y="705" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#995016" text-anchor="middle" letter-spacing="0">EQ bypass</text>
+</g>
+<g class="processed">
+<path d="M161 821V896" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+</g>
+<g class="directroute">
+<path d="M1516 646V666H1546V861H296V896" stroke="#8045ad" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke-dasharray="7 7" marker-end="url(#a8045ad)"/>
+<rect x="469" y="841" width="770" height="40" rx="12" fill="#f5edff" stroke="none" stroke-width="1.5"/>
+<text x="854" y="868" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#8045ad" text-anchor="middle" letter-spacing="0">DIRECT MODE   /   Integer PCM skips all seven DSP stages, including the limiter</text>
+</g>
+<rect x="64" y="902" width="338" height="110" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="233" y="938" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Prepare DMA words</text>
+<text x="233" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Keep fades at transitions</text>
+<text x="233" y="992" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">24 bits in 32-bit slots, R then L</text>
+<rect x="442" y="902" width="338" height="110" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="611" y="938" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">DMA → PIO0 → I²S</text>
+<text x="611" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Two alternating buffers</text>
+<text x="611" y="992" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">GP2 BCK  ·  GP3 LRCK  ·  GP4 DIN</text>
+<path d="M406 957h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="902" width="338" height="110" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="989" y="938" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">PCM5102A DAC</text>
+<text x="989" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">64 bit clocks per stereo frame</text>
+<text x="989" y="992" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Digital to analog conversion</text>
+<path d="M784 957h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="902" width="338" height="110" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="938" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Stereo line output</text>
+<text x="1367" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Connect a headphone amp</text>
+<text x="1367" y="992" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">or powered speakers</text>
+<path d="M1162 957h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<text x="70" y="1050" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#8045ad" text-anchor="start" letter-spacing="0">Direct check</text>
+<text x="222" y="1050" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#162f42" text-anchor="start" letter-spacing="0">Compare the original USB references with the prepared DMA words before transmission. Count L and R errors on steady blocks.</text>
+<text x="70" y="1083" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Stream changes</text>
+<text x="242" y="1083" font-family="Segoe UI, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#506577" text-anchor="start" letter-spacing="0">A new sample rate triggers a fade, clock update and buffer refill. An underrun also returns playback to prefill.</text>
+<rect x="44" y="1131" width="47" height="36" rx="8" fill="#162f42" stroke="none" stroke-width="1.5"/>
+<text x="67.5" y="1157" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="white" text-anchor="middle" letter-spacing="0">03</text>
+<text x="108" y="1161" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Who controls what?</text>
+<text x="1556" y="1159" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="end" letter-spacing="0">One USB cable carries audio, commands, media keys and logs. The OLED also works without the app.</text>
+<rect x="40" y="1181" width="1520" height="371" rx="21" fill="#ffffff" stroke="#d4dfe6" stroke-width="1.5"/>
+<rect x="64" y="1202" width="338" height="91" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="1241.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Web controller</text>
+<text x="233" y="1271.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Edit EQ, presets and routing</text>
+<rect x="442" y="1202" width="338" height="91" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="1241.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Raw HID  /  EP2 IN + OUT</text>
+<text x="611" y="1271.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">64-byte commands and replies</text>
+<path d="M406 1247.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="1202" width="338" height="91" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="1241.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Core 0 prepares settings</text>
+<text x="989" y="1271.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Validate edits and publish EQ</text>
+<path d="M784 1247.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="1202" width="338" height="91" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="1367" y="1241.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Core 1 applies changes</text>
+<text x="1367" y="1271.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Read settings between blocks</text>
+<path d="M1162 1247.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="64" y="1319" width="338" height="100" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="1350" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Four buttons</text>
+<text x="233" y="1380" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">GP10 / 11 UP and DOWN</text>
+<text x="233" y="1404" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">GP12 OK  ·  GP13 BACK</text>
+<rect x="442" y="1319" width="338" height="100" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="1350" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Core 0 handles input</text>
+<text x="611" y="1380" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Debounce and detect holds</text>
+<text x="611" y="1404" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Choose menu or media action</text>
+<path d="M406 1369h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="1319" width="338" height="100" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="1350" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Media keys  /  EP5 IN</text>
+<text x="989" y="1380" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Tap UP or DOWN for volume</text>
+<text x="989" y="1404" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Hold for next or previous</text>
+<path d="M784 1369h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="1319" width="338" height="100" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="1350" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Host audio controls</text>
+<text x="1367" y="1380" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">OS or player acts on the key</text>
+<text x="1367" y="1404" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">No DAC volume gain applied</text>
+<path d="M1162 1369h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="64" y="1445" width="338" height="90" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="1471" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">BACK button</text>
+<text x="233" y="1501" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Tap for EQ bypass</text>
+<text x="233" y="1525" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Hold for presets or Direct</text>
+<rect x="442" y="1445" width="338" height="90" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="1471" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Local menu actions</text>
+<text x="611" y="1501" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">OK opens the PEQ editor</text>
+<text x="611" y="1525" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Hold OK for light settings</text>
+<rect x="820" y="1445" width="338" height="90" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="1471" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Core 0 updates the UI</text>
+<text x="989" y="1501" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Show rate, depth and mode</text>
+<text x="989" y="1525" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Show edits and save status</text>
+<path d="M784 1490h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="1445" width="338" height="90" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="1471" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">OLED + indicator LED</text>
+<text x="1367" y="1501" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">I²C1  ·  GP6 / 7  ·  0x3C</text>
+<text x="1367" y="1525" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">GP25 LED brightness via PWM</text>
+<path d="M1162 1490h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M611 1420V1440" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<path d="M403 1490h34" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="44" y="1578" width="47" height="36" rx="8" fill="#162f42" stroke="none" stroke-width="1.5"/>
+<text x="67.5" y="1604" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="white" text-anchor="middle" letter-spacing="0">04</text>
+<text x="108" y="1608" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Save and recall</text>
+<text x="1556" y="1606" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="end" letter-spacing="0">8 factory presets   /   10 user slots   /   Last 64 KiB of onboard flash</text>
+<rect x="40" y="1628" width="1520" height="175" rx="21" fill="#ffffff" stroke="#d4dfe6" stroke-width="1.5"/>
+<rect x="64" y="1648" width="338" height="105" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="233" y="1681.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Save request</text>
+<text x="233" y="1711.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Save, rename, delete or load</text>
+<text x="233" y="1735.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Light changes also queue a write</text>
+<rect x="442" y="1648" width="338" height="105" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="1681.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Pending in SRAM</text>
+<text x="611" y="1711.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Wait 1 s after the last change</text>
+<text x="611" y="1735.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Send a snapshot to Core 1</text>
+<path d="M406 1700.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="1648" width="338" height="105" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="989" y="1681.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Background flash write</text>
+<text x="989" y="1711.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Rotate across 16 sectors</text>
+<text x="989" y="1735.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">DMA interrupts stay enabled</text>
+<path d="M784 1700.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="1648" width="338" height="105" rx="13" fill="#e3f6ed" stroke="#91cfb4" stroke-width="1.5"/>
+<text x="1367" y="1681.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#116b51" text-anchor="middle" letter-spacing="0">Verify and report</text>
+<text x="1367" y="1711.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Compare flash with snapshot</text>
+<text x="1367" y="1735.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Core 0 shows Stored or error</text>
+<path d="M1162 1700.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<text x="800" y="1784" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="middle" letter-spacing="0">Unsaved EQ edits stay in RAM. Boot checks the CRC and sequence number to recover the newest valid settings. Direct Mode is temporary.</text>
+<rect x="44" y="1829" width="47" height="36" rx="8" fill="#162f42" stroke="none" stroke-width="1.5"/>
+<text x="67.5" y="1855" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="700" fill="white" text-anchor="middle" letter-spacing="0">05</text>
+<text x="108" y="1859" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="700" fill="#162f42" text-anchor="start" letter-spacing="0">Diagnostics and testing</text>
+<text x="1556" y="1857" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="end" letter-spacing="0">Host tests observe USB audio and device counters. Only the UART monitor needs an adapter.</text>
+<rect x="40" y="1879" width="1520" height="195" rx="21" fill="#ffffff" stroke="#d4dfe6" stroke-width="1.5"/>
+<rect x="64" y="1899" width="338" height="105" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="233" y="1932.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Device measurements</text>
+<text x="233" y="1962.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Core load and die temperature</text>
+<text x="233" y="1986.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Buffer, USB and DMA counters</text>
+<rect x="442" y="1899" width="338" height="105" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="611" y="1932.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Core 0 reports</text>
+<text x="611" y="1962.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">HID status to the controller</text>
+<text x="611" y="1986.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">Send separate diagnostic logs</text>
+<path d="M406 1951.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="820" y="1899" width="338" height="105" rx="13" fill="#e8f4ff" stroke="#99c6e9" stroke-width="1.5"/>
+<text x="989" y="1932.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#176298" text-anchor="middle" letter-spacing="0">Read the logs</text>
+<text x="989" y="1962.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">USB CDC  ·  EP3 / EP4</text>
+<text x="989" y="1986.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">or GP0 TX  ·  115200 8N1</text>
+<path d="M784 1951.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<rect x="1198" y="1899" width="338" height="105" rx="13" fill="#f3f6fa" stroke="#c8d5df" stroke-width="1.5"/>
+<text x="1367" y="1932.5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700" fill="#162f42" text-anchor="middle" letter-spacing="0">Test launcher</text>
+<text x="1367" y="1962.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">2 Windows  ·  3 Android UART</text>
+<text x="1367" y="1986.5" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="400" fill="#162f42" text-anchor="middle" letter-spacing="0">6 Quick check  ·  7 Playlist</text>
+<path d="M1162 1951.5h31" stroke="#162f42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none" marker-end="url(#a162f42)"/>
+<text x="800" y="2041" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="middle" letter-spacing="0">For Android logs, connect GP0 to the 3.3 V adapter RX and share GND. The DAC stays connected to the phone over USB.</text>
+<text x="44" y="2124" font-family="Segoe UI, Arial, sans-serif" font-size="19" font-weight="500" fill="#506577" text-anchor="start" letter-spacing="0">Verification ends at DMA memory. The host mixer, physical I²S signals and analog output are outside this check.</text>
+<text x="1556" y="2124" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#116b51" text-anchor="end" letter-spacing="1.3">RP ACOUSTICS     /     V1</text>
+</svg></main>
+<script>
+const detail=document.getElementById('explain');
+const notes={
+all:detail.textContent,
+normal:'Audio passes through preamp, EQ, bass, crossfeed, width, balance and limiter. Each stage follows its own settings.',
+eq:'Only the ten PEQ filters are skipped. The other six stages keep their settings.',
+direct:'Integer PCM goes straight to sample packing. All DSP, including preamp and limiter, is skipped. Fades remain during transitions. Lower volume before switching on the DAC.'
+};
+for (const b of document.querySelectorAll('button')) b.onclick=()=>{
+ document.body.dataset.view=b.dataset.mode;
+ for (const other of document.querySelectorAll('button')) other.setAttribute('aria-pressed',String(b===other));
+ detail.textContent=notes[b.dataset.mode];
+};
+</script></body></html>

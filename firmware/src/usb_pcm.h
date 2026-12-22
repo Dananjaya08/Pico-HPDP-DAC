@@ -31,6 +31,15 @@ static inline int32_t pcm_decode_sample(const uint8_t *p, uint8_t bytes)
 
 static inline audio_frame_t pcm_decode_frame(const uint8_t *p, uint8_t bytes)
 {
-    return (audio_frame_t){pcm_decode_sample(p, bytes), pcm_decode_sample(p + bytes, bytes)};
+    // Construct the reference directly from wire bytes without sign extension
+    // or the sample decoder. Keep it paired with the same ring entry on flush.
+    const uint8_t *r = p + bytes;
+    const uint32_t lref = ((uint32_t)p[bytes-1] << 24) | ((uint32_t)p[bytes-2] << 16);
+    const uint32_t rref = ((uint32_t)r[bytes-1] << 24) | ((uint32_t)r[bytes-2] << 16);
+    return (audio_frame_t){
+        pcm_decode_sample(p, bytes), pcm_decode_sample(r, bytes),
+        lref | (bytes == 3 ? (uint32_t)p[0] << 8 : 0),
+        rref | (bytes == 3 ? (uint32_t)r[0] << 8 : 0)
+    };
 }
 #endif

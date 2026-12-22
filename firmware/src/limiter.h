@@ -8,6 +8,12 @@ bool limiter_get_enabled(void);
 uint16_t limiter_take_reduction_cdb(void);
 
 // Core 1 owns all signal state. Use normalized float stereo before quantization.
+enum { LIMITER_MAX_DELAY = 96 };
+static inline unsigned limiter_delay_frames(uint32_t rate)
+{
+    unsigned frames = rate / 1000u;
+    return frames && frames <= LIMITER_MAX_DELAY ? frames : LIMITER_MAX_DELAY;
+}
 void limiter_reset(uint32_t rate);
 void limiter_begin_block(void);
 void limiter_process(float *left, float *right);
