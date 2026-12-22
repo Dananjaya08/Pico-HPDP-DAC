@@ -6,8 +6,13 @@
 #include "audio_ring.h"
 #include "audio_rates.h"
 #include "hardware/sync.h"
+#ifdef DAC_UART_DEBUG
+#include "hardware/gpio.h"
+#include "hardware/uart.h"
+#endif
 #include "i2s_tone.h"
 #include "peq.h"
+#include "presets.h"
 #include "limiter.h"
 #include "pico/time.h"
 #include "system_monitor.h"
@@ -84,20 +89,26 @@ static void hid_u32_put(uint8_t *p, uint32_t v)
 
 static uint8_t audio_rx_packet[CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX];
 static volatile uint8_t audio_stream_alt;
-static bool volume_release_pending;
+static bool media_release_pending;
 
 uint8_t usb_device_pcm_bits(void)
 {
     return 8u * pcm_sample_bytes(audio_stream_alt);
 }
 
-bool usb_device_volume_step(bool up)
+bool usb_device_media_key(media_key_t key)
 {
-    if (volume_release_pending || !tud_hid_n_ready(1u)) return false;
-    const uint16_t usage = up ? HID_USAGE_CONSUMER_VOLUME_INCREMENT
-                              : HID_USAGE_CONSUMER_VOLUME_DECREMENT;
-    volume_release_pending = tud_hid_n_report(1u, 0u, &usage, sizeof(usage));
-    return volume_release_pending;
+    if (media_release_pending || !tud_hid_n_ready(1u)) return false;
+    uint16_t usage;
+    switch (key) {
+    case MEDIA_VOLUME_UP:   usage = HID_USAGE_CONSUMER_VOLUME_INCREMENT; break;
+    case MEDIA_VOLUME_DOWN: usage = HID_USAGE_CONSUMER_VOLUME_DECREMENT; break;
+    case MEDIA_NEXT:        usage = HID_USAGE_CONSUMER_SCAN_NEXT_TRACK; break;
+    case MEDIA_PREVIOUS:    usage = HID_USAGE_CONSUMER_SCAN_PREVIOUS_TRACK; break;
+    default: return false;
+    }
+    media_release_pending = tud_hid_n_report(1u, 0u, &usage, sizeof(usage));
+    return media_release_pending;
 }
 static volatile uint64_t usb_rx_bytes_total;
 static volatile uint64_t usb_frames_total;
@@ -503,7 +514,7 @@ void tud_mount_cb(void)
     set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     reset_audio_feedback_controller(i2s_tone_requested_rate_hz());
-    volume_release_pending = false;
+    media_release_pending = false;
     usb_device_logf("USB mount\r\n");
 }
 
@@ -556,6 +567,49 @@ usb_audio_stats_t usb_audio_take_stats(void)
 static char cdc_command_line[192];
 static uint16_t cdc_command_length;
 static bool cdc_discard_line;
+#ifdef DAC_UART_DEBUG
+// Separate from CDC so a phone that never opens the COM port cannot stop TX.
+// Core 0 only. Never wait for FIFO space or use a UART interrupt.
+static uint8_t uart_queue[4096];
+static volatile unsigned uart_head, uart_tail;
+static volatile uint32_t uart_drops;
+
+void debug_uart_init(void)
+{
+    uart_init(uart0, 115200);
+    uart_set_format(uart0, 8, 1, UART_PARITY_NONE);
+    uart_set_hw_flow(uart0, false, false);
+    gpio_set_function(0, GPIO_FUNC_UART);
+}
+
+static void debug_uart_enqueue(const char *data, size_t len)
+{
+    const uint32_t irq = save_and_disable_interrupts();
+    const unsigned mask = sizeof uart_queue - 1u;
+    unsigned head = uart_head;
+    if (len > ((uart_tail - head - 1u) & mask)) {
+        ++uart_drops;
+    } else {
+        for (size_t i = 0; i < len; ++i) {
+            uart_queue[head] = (uint8_t)data[i];
+            head = (head + 1u) & mask;
+        }
+        uart_head = head;
+    }
+    restore_interrupts(irq);
+}
+
+void debug_uart_poll(void)
+{
+    for (unsigned i = 0; i < 32 && uart_tail != uart_head && uart_is_writable(uart0); ++i) {
+        uart_get_hw(uart0)->dr = uart_queue[uart_tail];
+        uart_tail = (uart_tail + 1u) & (sizeof uart_queue - 1u);
+    }
+}
+
+uint32_t debug_uart_drops(void) { return uart_drops; }
+#endif
+
 #define CDC_TX_QUEUE_SIZE 2048u
 #define CDC_INSTANCE 0u
 static char cdc_tx_queue[CDC_TX_QUEUE_SIZE];
@@ -603,6 +657,9 @@ void usb_device_logf(const char *format, ...)
 
     size_t bytes = (size_t)length;
     if (bytes >= sizeof(message)) bytes = sizeof(message) - 1u;
+#ifdef DAC_UART_DEBUG
+    debug_uart_enqueue(message, bytes);
+#endif
     (void)cdc_queue_bytes(message, bytes);
 }
 
@@ -754,6 +811,7 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[19] = limiter_get_enabled();
         out[20] = 1u; /* Channel balance supported */
         out[21] = peq_get_balance();
+        out[22] = PRESET_COUNT;
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -765,11 +823,14 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u16_put(&out[11], (uint16_t)(band.q * 1000.0f + 0.5f));
         out[13] = band.enabled ? 1u : 0u;
         out[14] = (uint8_t)band.type;
+        // Preserve fractional centers in preset exports, e.g. 31.25 Hz.
+        hid_u32_put(&out[15], (uint32_t)(band.frequency_hz * 100.0f + 0.5f));
         return;
     }
     case 0x03u: { /* SET_BAND */
         const uint8_t index = in[3];
-        const float frequency = (float)hid_u32_get(&in[4]);
+        const float frequency = in[14] == 1u ? (float)hid_u32_get(&in[15]) / 100.0f
+                                             : (float)hid_u32_get(&in[4]);
         const float gain = (float)(int16_t)hid_u16_get(&in[8]) / 100.0f;
         const float q = (float)hid_u16_get(&in[10]) / 1000.0f;
         if (in[12] > 1u || in[13] > (uint8_t)PEQ_FILTER_ALL_PASS) return;
@@ -800,8 +861,26 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[14] = usb_device_pcm_bits();
         out[15] = 1u; /* Active bit depth available, zero when idle */
         out[16] = peq_get_balance();
+        out[17] = presets_active();
+        out[18] = presets_flags();
+        out[19] = presets_revision();
         return;
     }
+    case 0x10u: /* GET_PRESET */
+        if (in[3] >= PRESET_COUNT) return;
+        out[3] = 0;
+        out[4] = presets_active();
+        out[5] = presets_flags();
+        out[6] = presets_revision();
+        out[7] = FACTORY_COUNT;
+        memcpy(out+8, presets_name(in[3]), strlen(presets_name(in[3])));
+        return;
+    case PRESET_LOAD:
+    case PRESET_SAVE:
+    case PRESET_RENAME:
+    case PRESET_DELETE:
+        if (presets_action(in[1], in[3], (const char *)&in[4])) out[3] = 0;
+        return;
     case 0x0cu: /* SET_BALANCE */
         if (peq_set_balance(in[3])) out[3] = 0u;
         return;
@@ -835,10 +914,10 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
 void usb_device_hid_task(void)
 {
     // Always release a media key, even if the UI changes screens.
-    if (volume_release_pending && tud_hid_n_ready(1u)) {
+    if (media_release_pending && tud_hid_n_ready(1u)) {
         const uint16_t release = 0u;
         if (tud_hid_n_report(1u, 0u, &release, sizeof(release))) {
-            volume_release_pending = false;
+            media_release_pending = false;
         }
     }
     hid_packet_t command;

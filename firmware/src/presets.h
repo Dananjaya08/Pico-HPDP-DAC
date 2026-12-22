@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+
+enum { FACTORY_COUNT = 8, USER_COUNT = 10, PRESET_COUNT = 18, NAME_LEN = 16 };
+enum { PRESET_PENDING = 1, PRESET_ERROR = 2, PRESET_EDITED = 4 };
+enum { PRESET_LOAD = 0x11, PRESET_SAVE, PRESET_RENAME, PRESET_DELETE };
+
+void presets_init(void);
+void presets_poll(uint64_t now, bool streaming);
+uint8_t presets_active(void);
+const char *presets_name(unsigned id);
+uint8_t presets_flags(void);
+uint8_t presets_revision(void);
+bool presets_action(unsigned op, unsigned id, const char *name);
+void presets_lights(uint8_t *led, uint8_t *display);
+void presets_set_lights(uint8_t led, uint8_t display);
+
+// Backend uses a ring of 16 independent 4 KiB sectors.
+const void *preset_read_sector(unsigned index);
+bool preset_write_sector(unsigned index, const void *data, unsigned size);

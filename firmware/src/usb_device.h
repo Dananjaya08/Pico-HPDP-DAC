@@ -25,11 +25,19 @@ typedef struct {
     uint32_t tx_queue_drops;
 } usb_cdc_stats_t;
 
+#ifdef DAC_UART_DEBUG
+void debug_uart_init(void);
+void debug_uart_poll(void);
+uint32_t debug_uart_drops(void);
+#endif
 void usb_device_cdc_task(void);
 void usb_device_logf(const char *format, ...);
 void usb_device_hid_init(void);
 void usb_device_hid_task(void);
-bool usb_device_volume_step(bool up);
+typedef enum {
+    MEDIA_VOLUME_UP, MEDIA_VOLUME_DOWN, MEDIA_NEXT, MEDIA_PREVIOUS
+} media_key_t;
+bool usb_device_media_key(media_key_t key);
 uint8_t usb_device_pcm_bits(void);
 void usb_audio_feedback_set_rate(uint32_t sample_rate_hz);
 usb_audio_stats_t usb_audio_take_stats(void);

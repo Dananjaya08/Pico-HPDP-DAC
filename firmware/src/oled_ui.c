@@ -6,6 +6,7 @@
 #include "buttons.h"
 #include "oled.h"
 #include "peq.h"
+#include "presets.h"
 #include "usb_device.h"
 
 typedef enum {
@@ -121,6 +122,7 @@ static void handle_lights(uint8_t events)
             lights_open = false;
         }
     }
+    presets_set_lights(led_level, display_level);
     dirty = true;
 }
 
@@ -139,8 +141,39 @@ static void draw_lights(void)
 }
 static const char *notice;
 static uint64_t notice_until;
+static button_id_t media_button = BTN_COUNT;
+static uint64_t media_start;
+#define MEDIA_HOLD_US 800000u
 
-static void handle_button_events(uint64_t now_us, uint8_t events)
+// Home only. Defer the volume tap until release so skipping never changes volume.
+static void handle_media_keys(uint64_t now_us, uint8_t events)
+{
+    if (events) {
+        media_button = BTN_COUNT;
+        if (button_is_pressed(BTN_OK) || button_is_pressed(BTN_BACK)) return;
+        if (events == (1u << BTN_UP) && !button_is_pressed(BTN_DOWN))
+            media_button = BTN_UP;
+        else if (events == (1u << BTN_DOWN) && !button_is_pressed(BTN_UP))
+            media_button = BTN_DOWN;
+        media_start = now_us;
+        return;
+    }
+    if (media_button == BTN_COUNT) return;
+    const bool held = now_us - media_start >= MEDIA_HOLD_US;
+    if (!held && button_is_pressed(media_button)) return;
+
+    const bool up = media_button == BTN_UP;
+    media_button = BTN_COUNT;
+    const media_key_t key = held ? (up ? MEDIA_NEXT : MEDIA_PREVIOUS)
+                                 : (up ? MEDIA_VOLUME_UP : MEDIA_VOLUME_DOWN);
+    const char *label = held ? (up ? "NEXT TRACK" : "PREV TRACK")
+                             : (up ? "HOST VOL +" : "HOST VOL -");
+    notice = usb_device_media_key(key) ? label : "USB BUSY";
+    notice_until = now_us + 750000u;
+    dirty = true;
+}
+
+static void handle_button_events(uint8_t events)
 {
     const bool up = (events & (1u << BTN_UP)) != 0;
     const bool down = (events & (1u << BTN_DOWN)) != 0;
@@ -156,14 +189,8 @@ static void handle_button_events(uint64_t now_us, uint8_t events)
             band.type > PEQ_FILTER_HIGH_SHELF) edit_field = EDIT_Q;
         editing = true;
         notice = NULL;
-    } else if (up != down) {
-        if (editing) {
-            adjust_selected(up ? 1 : -1);
-        } else {
-            notice = usb_device_volume_step(up) ? (up ? "HOST VOL +" : "HOST VOL -")
-                                                : "USB BUSY";
-            notice_until = now_us + 750000u;
-        }
+    } else if (editing && up != down) {
+        adjust_selected(up ? 1 : -1);
     }
     dirty = true;
 }
@@ -194,7 +221,13 @@ static void draw_home(uint8_t bits, uint32_t rate)
     oled_draw_text(2, 38, peq_get_enabled() ? "PEQ ON" : "BYPASS", 1, true);
     draw_preamp(49, 38, false);
     oled_fill_rect(0, 49, 128, 1, true);
-    oled_draw_text(1, 54, "OK EQ HOLD OK LIGHTS", 1, false);
+    const uint8_t flags = presets_flags();
+    char footer[22];
+    snprintf(footer, sizeof footer, "%c%s", flags & PRESET_EDITED ? '*' : ' ',
+             presets_name(presets_active()));
+    oled_draw_text(0, 54, footer, 1, false);
+    if (flags & PRESET_ERROR) oled_draw_text(104,54,"ERR",1,true);
+    else if (flags & PRESET_PENDING) oled_draw_text(104,54,"...",1,true);
 }
 
 static void draw_balance(void)
@@ -237,11 +270,74 @@ static void draw_editor(const peq_band_t *band)
     oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
 }
 
+static bool browsing, back_pending, confirm;
+static uint64_t back_start;
+static unsigned cursor;
+static uint8_t menu_revision;
+
+static unsigned menu_id(void)
+{
+    return cursor < PRESET_COUNT ? cursor : cursor - PRESET_COUNT + FACTORY_COUNT;
+}
+
+static void preset_keys(uint64_t now, uint8_t events)
+{
+    const bool save = cursor >= PRESET_COUNT;
+    const unsigned id = menu_id();
+    const char *name = presets_name(id);
+    dirty = true;
+    if (events & (1u << BTN_BACK)) {
+        if (confirm) confirm=false;
+        else browsing=false;
+    } else if (!confirm && (events & ((1u << BTN_UP) | (1u << BTN_DOWN)))) {
+        const unsigned total = PRESET_COUNT + USER_COUNT;
+        const unsigned delta = events & (1u << BTN_DOWN) ? 1 : total-1;
+        do { cursor=(cursor+delta)%total; }
+        while (cursor<PRESET_COUNT && !*presets_name(cursor));
+    } else if (events & (1u << BTN_OK)) {
+        if (menu_revision != presets_revision()) {
+            menu_revision=presets_revision();
+            confirm=false;
+            return;
+        }
+        if (!confirm && (save ? !!*name : !!(presets_flags() & PRESET_EDITED))) {
+            confirm=true;
+            return;
+        }
+        char generated[17];
+        if (save && !*name) {
+            snprintf(generated,sizeof generated,"Custom %02u",id-FACTORY_COUNT+1);
+            name=generated;
+        }
+        const bool ok=presets_action(save ? PRESET_SAVE : PRESET_LOAD,id,name);
+        notice=ok ? (save ? "QUEUED" : "LOADED") : "FAILED";
+        notice_until=now+900000;
+        browsing=confirm=false;
+    }
+}
+
+static void draw_browser(void)
+{
+    const unsigned id = menu_id();
+    const bool save = cursor>=PRESET_COUNT;
+    char title[22];
+    snprintf(title,sizeof title,"%s  %s %02u",save?"SAVE":"LOAD",
+             id<FACTORY_COUNT?"FACTORY":"USER",id<FACTORY_COUNT?id+1:id-FACTORY_COUNT+1);
+    oled_draw_text(1,1,title,1,true);
+    oled_fill_rect(0,12,128,1,true);
+    const char *name=presets_name(id);
+    oled_draw_text(3,19,*name?name:"[Empty slot]",1,false);
+    oled_draw_text(1,35,confirm?(save?"Overwrite slot?":"Discard edits?"):"UP/DOWN  Browse",1,false);
+    oled_draw_text(1,54,confirm?"OK YES   BACK CANCEL":"OK SELECT  BACK HOME",1,false);
+}
+
 void oled_ui_init(void)
 {
+    media_button = BTN_COUNT;
     lights_open = asleep = ok_pending = false;
-    led_level = 1;
-    display_level = 3;
+    browsing = back_pending = confirm = false;
+    presets_lights(&led_level, &display_level);
+    if (display_level != 3) oled_set_contrast(contrast[display_level]);
     selected_band = 0u;
     edit_field = EDIT_BAND;
     editing = false;
@@ -259,11 +355,33 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
         dirty = true;
         events = 0;
     }
-    if (lights_open) {
+    if (!editing && !lights_open && !browsing) handle_media_keys(now_us, events);
+    if (!editing && !lights_open && !browsing && oled_is_present()) {
+        if (events & (1u << BTN_BACK)) {
+            back_pending=true;
+            back_start=now_us;
+            events &= (uint8_t)~(1u << BTN_BACK);
+        }
+        if (back_pending) {
+            if (events) back_pending=false;
+            else if (now_us-back_start>=800000u) {
+                browsing=dirty=true;
+                back_pending=ok_pending=confirm=false;
+                cursor=presets_active();
+                menu_revision=presets_revision();
+            } else if (!button_is_pressed(BTN_BACK)) {
+                back_pending=false;
+                events=1u << BTN_BACK;
+            }
+        }
+    }
+    if (browsing) {
+        if (events) preset_keys(now_us,events);
+    } else if (lights_open) {
         if (events) handle_lights(events);
         if (asleep) return;
     } else {
-        // Defer only the home-screen OK tap until release.
+        // An OK tap opens the editor. Holding it opens Lights.
         if (!editing && oled_is_present() && (events & (1u << BTN_OK))) {
             ok_start = now_us;
             ok_pending = true;
@@ -283,7 +401,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
                 events = 1u << BTN_OK;
             }
         }
-        if (events) handle_button_events(now_us, events);
+        if (events) handle_button_events(events);
     }
     if (!oled_is_present() || now_us - last_render_us < OLED_UI_MIN_INTERVAL_US) return;
     last_render_us = now_us;
@@ -295,7 +413,11 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     // Pick up live app edits without redrawing unchanged screens.
     static int16_t pre;
     static bool enabled;
-    static uint8_t bits, balance;
+    static uint8_t bits, balance, flags, revision;
+    const uint8_t current_flags=presets_flags();
+    if (flags!=current_flags || revision!=presets_revision()) dirty=true;
+    flags=current_flags;
+    revision=presets_revision();
     static uint32_t rate;
     static peq_band_t previous;
     peq_band_t band;
@@ -315,7 +437,8 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     bits = usb_device_pcm_bits();
     rate = peq_get_sample_rate();
     oled_clear();
-    if (lights_open) draw_lights();
+    if (browsing) draw_browser();
+    else if (lights_open) draw_lights();
     else if (editing && edit_field == EDIT_BALANCE) draw_balance();
     else if (editing) draw_editor(&band);
     else draw_home(bits, rate);
