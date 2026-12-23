@@ -15,6 +15,14 @@ After choosing 2 or 3, select a test
 1 = 5 minutes   2 = 30 seconds   3 = 30 minutes   4 = raw log   5 = format scan
 Ctrl+C stops a test. The raw viewer does not save a report.
 
+Audio block safety regression (Windows, USB logs)
+[ ] Run 1 at 24-bit / 96 kHz, Direct off. Use a low listening level.
+    Start with all DSP enabled. Alternate Flat and Bass Boost repeatedly,
+    then adjust preamp, width and balance. Keep the playback format fixed.
+    Require PASS, dma_late=0, positive audio_headroom_us and dsp_config_swaps > 0.
+    Check for clicks, sudden gain jumps and playback interruptions.
+[ ] Enable Direct and run 6. Require zero mismatches on both channels.
+
 6 = PCM equality (DSP or Direct, 10 s)      7 = Direct Mode playlist
 [ ] With Direct off, set -6 dB preamp and play stereo music. Run 6.
     Expect DSP PCM equality FAIL with differences on both channels.

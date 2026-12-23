@@ -27,7 +27,9 @@ typedef struct {
 void peq_init(uint32_t sample_rate_hz);
 void peq_set_sample_rate(uint32_t sample_rate_hz);
 void peq_publish_core0(void);
-void peq_begin_block(void);
+// Core 1 consumes a complete snapshot and returns its limiter switch.
+bool peq_begin_block(void);
+uint32_t peq_config_swaps(void);
 uint32_t peq_get_sample_rate(void);
 
 /* Core 0 controls preamp in tenths of a dB. */

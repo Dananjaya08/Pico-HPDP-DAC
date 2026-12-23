@@ -1,3 +1,4 @@
+#include "limiter.h"
 #include "peq.h"
 #include "audio_rates.h"
 
@@ -39,9 +40,20 @@ static peq_band_t bands[PEQ_BAND_COUNT];
 typedef struct {
     peq_coeff_t coeff[AUDIO_RATE_COUNT];
     bool enabled;
+    float hz, gain_db, q;
+    peq_filter_type_t type;
 } prepared_band_t;
 static prepared_band_t control[PEQ_BAND_COUNT], pending[PEQ_BAND_COUNT];
 static prepared_band_t active[PEQ_BAND_COUNT];
+typedef struct {
+    float gain;
+    unsigned width, balance, bass, crossfeed;
+    bool eq, limiter;
+} dsp_settings_t;
+static dsp_settings_t settings = {.limiter = true};
+static dsp_settings_t pending_settings, active_settings;
+static atomic_uint config_swaps;
+static bool bands_dirty, pending_bands;
 static atomic_bool ready;
 static bool dirty;
 static bool reset_for_rate;
@@ -49,22 +61,16 @@ static peq_coeff_t effective_coeffs[PEQ_BAND_COUNT];
 static peq_coeff_t transition_target[PEQ_BAND_COUNT];
 static peq_state_t states[PEQ_BAND_COUNT];
 static atomic_uint current_sample_rate_hz;
-static atomic_bool eq_enabled;
 static int16_t preamp_tenths;
-static _Atomic float requested_gain;
 static float gain_now, gain_target, gain_step;
 static unsigned gain_remaining;
-static atomic_uint requested_balance;
 static float balance_now, balance_target, balance_step;
 static unsigned balance_remaining;
-static atomic_uint requested_width;
 static float width_now, width_target, width_step;
 static unsigned width_remaining;
-static atomic_uint requested_crossfeed;
 static float feed_now, feed_target, feed_step, feed_alpha, side_low;
 static unsigned feed_remaining;
 #define BASS_MAX_STEPS 12u
-static atomic_uint requested_bass;
 static float bass_mix[BASS_MAX_STEPS + 1u];
 static float bass_now, bass_target, bass_step;
 static unsigned bass_remaining;
@@ -87,6 +93,10 @@ void peq_reset_spatial_history(void)
 }
 static bool block_enabled;
 static uint32_t transition_frames_left;
+static unsigned ramp_band;
+static uint32_t fading_bands;
+static float band_mix[PEQ_BAND_COUNT];
+static uint32_t fading_out;
 static float eq_wet_mix;
 #define PEQ_TRANSITION_FRAMES 128u
 static peq_coeff_t make_coeff(const peq_band_t *band, uint32_t sample_rate_hz)
@@ -185,9 +195,9 @@ void peq_init(uint32_t sample_rate_hz)
     }
 
     current_sample_rate_hz = sample_rate_hz;
-    eq_enabled = true;
+    settings.eq = true;
     preamp_tenths = 0;
-    requested_gain = gain_now = gain_target = 1.0f;
+    settings.gain = gain_now = gain_target = 1.0f;
     gain_remaining = 0;
     // Prepare a fixed low shelf on Core 0. Ramping its mix keeps the poles
     // and delay states stable during live changes.
@@ -202,22 +212,26 @@ void peq_init(uint32_t sample_rate_hz)
     for (unsigned i = 0; i <= BASS_MAX_STEPS; ++i) {
         bass_mix[i] = (powf(10.0f, i / 40.0f) - 1.0f) / (powf(10.0f, 0.3f) - 1.0f);
     }
-    requested_bass = 0u;
+    settings.bass = 0u;
     bass_now = bass_target = 0.0f;
     bass_remaining = 0;
-    requested_crossfeed = 0u;
+    settings.crossfeed = 0u;
     feed_now = feed_target = 0.0f;
     feed_remaining = 0;
     spatial_rate(sample_rate_hz);
-    requested_balance = 100u;
+    settings.balance = 100u;
     balance_now = balance_target = 0.0f;
     balance_remaining = 0;
-    requested_width = 100u;
+    settings.width = 100u;
     width_now = width_target = 1.0f;
     width_remaining = 0;
-    ready = dirty = reset_for_rate = false;
+    ready = dirty = bands_dirty = reset_for_rate = false;
+    settings.limiter = true;
+    active_settings = settings;
+    config_swaps = 0;
     block_enabled = true;
-    transition_frames_left = 0u;
+    transition_frames_left = fading_bands = 0u;
+    fading_out = 0;
     eq_wet_mix = 1.0f;
     for (uint8_t i = 0; i < PEQ_BAND_COUNT; ++i) {
         bands[i].frequency_hz = default_frequencies_hz[i];
@@ -226,7 +240,8 @@ void peq_init(uint32_t sample_rate_hz)
         bands[i].enabled = true;
         bands[i].type = PEQ_FILTER_PEAK;
         const peq_coeff_t flat = {1.0f, 0, 0, 0, 0};
-        control[i].enabled = true;
+        control[i] = (prepared_band_t){.enabled=true, .hz=bands[i].frequency_hz,
+                                      .q=1.0f, .type=PEQ_FILTER_PEAK};
         for (unsigned j = 0; j < AUDIO_RATE_COUNT; ++j) control[i].coeff[j] = flat;
         active[i] = control[i];
         transition_target[i] = effective_coeffs[i] = flat;
@@ -249,55 +264,112 @@ void peq_set_sample_rate(uint32_t sample_rate_hz)
 void peq_publish_core0(void)
 {
     if (!dirty || atomic_load_explicit(&ready, memory_order_acquire)) return;
-    for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) pending[i] = control[i];
+    pending_settings = settings;
+    pending_bands = bands_dirty;
+    if (bands_dirty) {
+        for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) pending[i] = control[i];
+        bands_dirty = false;
+    }
     atomic_store_explicit(&ready, true, memory_order_release);
     dirty = false;
 }
 
-void peq_begin_block(void)
+uint32_t peq_config_swaps(void) { return config_swaps; }
+
+void limiter_set_enabled(bool on) { settings.limiter = on; dirty = true; }
+bool limiter_get_enabled(void) { return settings.limiter; }
+
+// Small single-slider edits retain the delay history. Large jumps, filter
+// changes and multi-band recalls fade only the affected filters through
+// unity, replacing coefficients and delay state at zero wet contribution.
+static void prepare_transition(unsigned rate, bool updated)
 {
-    block_enabled = eq_enabled;
-    const float bass = bass_mix[peq_get_bass_steps()];
+    uint32_t changed = 0;
+    bool small = false;
+    unsigned index = 0;
+    for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
+        const prepared_band_t *old = &active[i];
+        const prepared_band_t *next = updated ? &pending[i] : old;
+        peq_coeff_t c = next->coeff[rate];
+        peq_coeff_t prev = transition_target[i];
+        if (reset_for_rate) {
+            effective_coeffs[i] = c;
+        } else if (c.b0 != prev.b0 || c.b1 != prev.b1 || c.b2 != prev.b2 ||
+                   c.a1 != prev.a1 || c.a2 != prev.a2) {
+            changed |= 1u << i;
+            index = i;
+            small = old->enabled && next->enabled && old->type == next->type &&
+                    fabsf(next->gain_db - old->gain_db) <= 2.0f &&
+                    fabsf(next->hz - old->hz) <= old->hz * 0.1f &&
+                    fabsf(next->q - old->q) <= old->q * 0.2f &&
+                    fabsf(c.a1 - prev.a1) < 0.25f && fabsf(c.a2 - prev.a2) < 0.25f;
+        }
+        transition_target[i] = c;
+        if (updated) active[i] = *next;
+    }
+    if (reset_for_rate) {
+        transition_frames_left = fading_bands = 0;
+        fading_out = 0;
+        reset_for_rate = false;
+    } else if (changed) {
+        if (transition_frames_left) changed |= 1u << ramp_band;
+        if (!fading_bands && small && changed == (1u << index)) {
+            ramp_band = index;
+            transition_frames_left = PEQ_TRANSITION_FRAMES;
+        } else {
+            transition_frames_left = 0;
+            for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
+                if ((changed & ~fading_bands) & (1u << i)) band_mix[i] = 1.0f;
+            }
+            fading_bands |= changed;
+            fading_out |= changed;
+        }
+    }
+}
+
+bool peq_begin_block(void)
+{
+    const bool updated = atomic_load_explicit(&ready, memory_order_acquire);
+    const bool new_bands = updated && pending_bands;
+    if (new_bands || reset_for_rate)
+        prepare_transition(audio_rate_index(current_sample_rate_hz), new_bands);
+    if (updated) {
+        active_settings = pending_settings;
+        atomic_store_explicit(&ready, false, memory_order_release);
+        config_swaps = config_swaps + 1u;
+    }
+    block_enabled = active_settings.eq;
+    const float bass = bass_mix[active_settings.bass];
     if (bass != bass_target) {
         bass_target = bass;
         bass_remaining = PEQ_TRANSITION_FRAMES;
         bass_step = (bass_target - bass_now) / PEQ_TRANSITION_FRAMES;
     }
-    const float feed = (float)peq_get_crossfeed() * 0.01f;
+    const float feed = (float)active_settings.crossfeed * 0.01f;
     if (feed != feed_target) {
         feed_target = feed;
         feed_remaining = PEQ_TRANSITION_FRAMES;
         feed_step = (feed_target - feed_now) / PEQ_TRANSITION_FRAMES;
     }
-    const float balance = ((int)peq_get_balance() - 100) / 100.0f;
+    const float balance = ((int)active_settings.balance - 100) / 100.0f;
     if (balance != balance_target) {
         balance_target = balance;
         balance_remaining = PEQ_TRANSITION_FRAMES;
         balance_step = (balance_target - balance_now) / PEQ_TRANSITION_FRAMES;
     }
-    const float width = (float)atomic_load_explicit(&requested_width, memory_order_relaxed) / 100.0f;
+    const float width = (float)active_settings.width / 100.0f;
     if (width != width_target) {
         width_target = width;
         width_remaining = PEQ_TRANSITION_FRAMES;
         width_step = (width_target - width_now) / PEQ_TRANSITION_FRAMES;
     }
-    const float gain = atomic_load_explicit(&requested_gain, memory_order_relaxed);
+    const float gain = active_settings.gain;
     if (gain != gain_target) {
         gain_target = gain;
         gain_remaining = PEQ_TRANSITION_FRAMES;
         gain_step = (gain_target - gain_now) / PEQ_TRANSITION_FRAMES;
     }
-    const bool updated = atomic_load_explicit(&ready, memory_order_acquire);
-    if (!updated && !reset_for_rate) return;
-    const unsigned rate_index = audio_rate_index(current_sample_rate_hz);
-    for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
-        if (updated) active[i] = pending[i];
-        transition_target[i] = active[i].coeff[rate_index];
-        if (reset_for_rate) effective_coeffs[i] = transition_target[i];
-    }
-    if (updated) atomic_store_explicit(&ready, false, memory_order_release);
-    transition_frames_left = reset_for_rate ? 0u : PEQ_TRANSITION_FRAMES;
-    reset_for_rate = false;
+    return active_settings.limiter;
 }
 
 uint32_t peq_get_sample_rate(void)
@@ -314,67 +386,72 @@ bool peq_set_preamp(int16_t tenths_db)
 {
     if (tenths_db < -240 || tenths_db > 120) return false;
     preamp_tenths = tenths_db;
-    atomic_store_explicit(&requested_gain, powf(10.0f, tenths_db / 200.0f),
-                          memory_order_relaxed);
+    dirty = true;
+    settings.gain = powf(10.0f, tenths_db / 200.0f);
     return true;
 }
 
 uint8_t peq_get_bass_steps(void)
 {
-    return (uint8_t)atomic_load_explicit(&requested_bass, memory_order_relaxed);
+    return (uint8_t)settings.bass;
 }
 
 bool peq_set_bass_steps(uint8_t steps)
 {
     if (steps > BASS_MAX_STEPS) return false;
-    atomic_store_explicit(&requested_bass, steps, memory_order_relaxed);
+    dirty = true;
+    settings.bass = steps;
     return true;
 }
 
 uint8_t peq_get_crossfeed(void)
 {
-    return (uint8_t)atomic_load_explicit(&requested_crossfeed, memory_order_relaxed);
+    return (uint8_t)settings.crossfeed;
 }
 
 bool peq_set_crossfeed(uint8_t percent)
 {
     if (percent > 30u) return false;
-    atomic_store_explicit(&requested_crossfeed, percent, memory_order_relaxed);
+    dirty = true;
+    settings.crossfeed = percent;
     return true;
 }
 
 uint8_t peq_get_balance(void)
 {
-    return (uint8_t)atomic_load_explicit(&requested_balance, memory_order_relaxed);
+    return (uint8_t)settings.balance;
 }
 
 bool peq_set_balance(int position)
 {
     if (position < 0 || position > 200) return false;
-    atomic_store_explicit(&requested_balance, (unsigned)position, memory_order_relaxed);
+    dirty = true;
+    settings.balance = (unsigned)position;
     return true;
 }
 
 uint8_t peq_get_width(void)
 {
-    return (uint8_t)atomic_load_explicit(&requested_width, memory_order_relaxed);
+    return (uint8_t)settings.width;
 }
 
 bool peq_set_width(uint8_t percent)
 {
     if (percent > 150u) return false;
-    atomic_store_explicit(&requested_width, percent, memory_order_relaxed);
+    dirty = true;
+    settings.width = percent;
     return true;
 }
 
 bool peq_get_enabled(void)
 {
-    return eq_enabled;
+    return settings.eq;
 }
 
 void peq_set_enabled(bool enabled)
 {
-    eq_enabled = enabled;
+    settings.eq = enabled;
+    dirty = true;
 }
 
 bool peq_get_band(uint8_t index, peq_band_t *band)
@@ -399,9 +476,14 @@ bool peq_set_band(uint8_t index, const peq_band_t *band)
         band->frequency_hz >= 44100.0f * 0.49f) return false;
 
     control[index].enabled = band->enabled;
+    control[index].hz = band->frequency_hz;
+    control[index].gain_db = band->gain_db;
+    control[index].q = band->q;
+    control[index].type = band->type;
     for (unsigned i = 0; i < AUDIO_RATE_COUNT; ++i)
         control[index].coeff[i] = make_coeff(band, audio_rates[i]);
     bands[index] = *band;
+    bands_dirty = true;
     dirty = true;
     return true;
 }
@@ -480,20 +562,15 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
 
     if (transition_frames_left > 0u) {
         const float step = 1.0f / (float)transition_frames_left;
-        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
-            effective_coeffs[i].b0 += (transition_target[i].b0 - effective_coeffs[i].b0) * step;
-            effective_coeffs[i].b1 += (transition_target[i].b1 - effective_coeffs[i].b1) * step;
-            effective_coeffs[i].b2 += (transition_target[i].b2 - effective_coeffs[i].b2) * step;
-            effective_coeffs[i].a1 += (transition_target[i].a1 - effective_coeffs[i].a1) * step;
-            effective_coeffs[i].a2 += (transition_target[i].a2 - effective_coeffs[i].a2) * step;
-        }
-        --transition_frames_left;
-        if (transition_frames_left == 0u) {
-            for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
-                effective_coeffs[i] = transition_target[i];
-                if (!active[i].enabled) states[i] = (peq_state_t){0};
-            }
-        }
+        const unsigned i = ramp_band;
+        peq_coeff_t *c = &effective_coeffs[i];
+        const peq_coeff_t *t = &transition_target[i];
+        c->b0 += (t->b0 - c->b0) * step;
+        c->b1 += (t->b1 - c->b1) * step;
+        c->b2 += (t->b2 - c->b2) * step;
+        c->a1 += (t->a1 - c->a1) * step;
+        c->a2 += (t->a2 - c->a2) * step;
+        if (--transition_frames_left == 0u) *c = *t;
     }
 
     const float wet_target = block_enabled ? 1.0f : 0.0f;
@@ -518,8 +595,24 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
     float output_left = left_normalized;
     float output_right = right_normalized;
     for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+        const uint32_t bit = 1u << i;
+        if (fading_bands & bit) {
+            const float step = 1.0f / PEQ_TRANSITION_FRAMES;
+            if (fading_out & bit) {
+                if (band_mix[i] > 0.0f) band_mix[i] -= step;
+                if (band_mix[i] == 0.0f) {
+                    effective_coeffs[i] = transition_target[i];
+                    states[i] = (peq_state_t){0};
+                    fading_out &= ~bit;
+                }
+            } else {
+                band_mix[i] += step;
+                if (band_mix[i] == 1.0f) fading_bands &= ~bit;
+            }
+        }
         const peq_coeff_t *const c = &effective_coeffs[i];
         peq_state_t *const s = &states[i];
+        const float dry_l = output_left, dry_r = output_right;
         float next = c->b0 * output_left + s->z1[0];
         s->z1[0] = c->b1 * output_left - c->a1 * next + s->z2[0];
         s->z2[0] = c->b2 * output_left - c->a2 * next;
@@ -528,6 +621,10 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
         s->z1[1] = c->b1 * output_right - c->a1 * next + s->z2[1];
         s->z2[1] = c->b2 * output_right - c->a2 * next;
         output_right = next;
+        if (fading_bands & (1u << i)) {
+            output_left = dry_l + band_mix[i] * (output_left - dry_l);
+            output_right = dry_r + band_mix[i] * (output_right - dry_r);
+        }
     }
     output_frame(left_normalized + eq_wet_mix * (output_left - left_normalized),
                  right_normalized + eq_wet_mix * (output_right - right_normalized), left, right);

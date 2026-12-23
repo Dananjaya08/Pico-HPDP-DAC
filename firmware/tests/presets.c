@@ -34,6 +34,31 @@ int main(void)
     memset(flash,255,sizeof flash);
     boot();
     assert(!presets_flags() && !presets_active() && limiter_get_enabled());
+    // Simulate IRQs during a recall, then queue another edit while the
+    // first complete snapshot is waiting. Neither edit may leak early.
+    uint32_t swaps = peq_config_swaps();
+    assert(presets_action(PRESET_LOAD,1,NULL));
+    limiter_set_enabled(false);
+    assert(peq_begin_block());
+    float l, r;
+    for (unsigned n=0; n<256; ++n) {
+        peq_process_float(1048576,1048576,&l,&r);
+        assert(l == 0.125f && r == l);
+    }
+    assert(peq_config_swaps() == swaps);
+    peq_publish_core0();
+    assert(presets_action(PRESET_LOAD,0,NULL));
+    limiter_set_enabled(true);
+    peq_publish_core0();
+    assert(!peq_begin_block() && peq_config_swaps() == swaps+1);
+    for (unsigned n=0; n<512; ++n) peq_process_float(1048576,1048576,&l,&r);
+    assert(l != 0.125f);
+    assert(!peq_begin_block());
+    peq_publish_core0();
+    assert(peq_begin_block() && peq_config_swaps() == swaps+2);
+    for (unsigned n=0; n<512; ++n) peq_process_float(1048576,1048576,&l,&r);
+    assert(l == 0.125f && r == l);
+    boot();
     for(unsigned i=0;i<8;i++){
         assert(!presets_action(PRESET_SAVE,i,"Bad"));
         assert(!presets_action(PRESET_DELETE,i,NULL));

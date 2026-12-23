@@ -28,7 +28,7 @@ class DirectTests(unittest.TestCase):
                     if prefix == "direct":
                         keys += ["direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"]
                     if prefix == "i2s_rate":
-                        keys += ["state", "pcm_bits", "max_irq_us", "txstall", "underruns"]
+                        keys += ["dma_late", "dsp_config_swaps", "state", "pcm_bits", "max_irq_us", "txstall", "underruns"]
                     if prefix == "usb_rx_bytes/s":
                         keys += ["usb_gaps_over_2ms", "usb_gap_max_us", "feedback_ppm", "overruns",
                                  "usb_unexpected_pkt_sizes", "cdc_tx_queue_drops"]
@@ -38,6 +38,22 @@ class DirectTests(unittest.TestCase):
                 self.assertEqual(test.update(next(records(port, io.StringIO()))), i==10)
             self.assertTrue(test.summary().startswith("PASS"))
             self.assertEqual(test.frames,960000)
+
+    def test_reload_deadline(self):
+        for uart in (True, False):
+            test = DirectCheck(uart)
+            scan = FormatSweep(uart)
+            for i in range(11):
+                row = report(i, dma_late=3+(i>=6), max_irq_us=372, dsp_config_swaps=8+i)
+                if i <= 6:
+                    self.assertEqual(test.update(row), i == 6)
+                scan.update(row)
+            self.assertEqual(scan.events, 1)
+            result = test.summary()
+            self.assertTrue(result.startswith("FAIL"))
+            self.assertIn("dma_late=1", result)
+            self.assertIn("audio_headroom_us=128.0", result)
+            self.assertIn("dsp_config_swaps=6", result)
 
     def test_failures(self):
         for fault in (dict(direct=0),dict(direct_run=1),dict(checked=1),dict(underruns=1),

@@ -47,8 +47,7 @@ void direct_begin_block(i2s_audio_fade_t *fade, uint32_t rate)
         delay = latency;
     }
     // Consume pending settings even when bypassed to keep live edits available.
-    peq_begin_block();
-    limiter_begin_block();
+    limiter_begin_block(peq_begin_block());
 }
 
 void direct_advance(i2s_audio_fade_t *fade)
@@ -92,9 +91,10 @@ void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
 
 void direct_end_block(const volatile uint32_t *dma)
 {
-    // Only compare entire steady blocks. Read back actual DMA memory before
-    // rearming the channel. A flush, fade or gap breaks the measurement run.
-    if (count != I2S_TONE_FRAMES_PER_DMA_BUFFER) {
+    // Only compare entire steady blocks. Read back actual DMA memory after
+    // publishing the buffer. A flush, fade or gap breaks the measurement run.
+    if (!dma) cursor = primed = 0;
+    if (!dma || count != I2S_TONE_FRAMES_PER_DMA_BUFFER) {
         if (!totals.frames) return;
         totals = (direct_stats_t){.run = totals.run + 1u};
     } else {

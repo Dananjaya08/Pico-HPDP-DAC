@@ -26,8 +26,8 @@ static void check_sustained_tone(unsigned rate, unsigned hz)
     double sine = 0, cosine = 0, energy = 0, peak = 0;
     for (unsigned i = 0; i < 2 * rate; ++i) {
         if (i % 48 == 0) {
-            limiter_begin_block();
-            peq_begin_block();
+            limiter_begin_block(limiter_get_enabled());
+            peq_publish_core0(); peq_begin_block();
         }
         const int32_t sample = (int32_t)(8388607 * sin(omega * i));
         float l, r;
@@ -68,15 +68,15 @@ int main(void)
             last=y;
         }
         assert(fabsf(frame(0.25f)-0.891251f)<0.00001f);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         assert(abs((int)limiter_take_reduction_cdb()-702)<=1);
         // A poll during the next audio block must not erase its peak.
         frame(0.25f);
         (void)limiter_take_reduction_cdb();
-        limiter_begin_block();
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
+        limiter_begin_block(limiter_get_enabled());
         assert(abs((int)limiter_take_reduction_cdb()-702)<=1);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         // The impulse entered one lookahead interval before it was heard.
         for (unsigned i=0; i<rate/40; i++) last=frame(0.25f);
         assert(fabsf(last/0.25f-0.445625f)<0.001f);
@@ -84,21 +84,21 @@ int main(void)
         assert(fabsf(last/0.25f-0.796f)<0.005f);
         for (unsigned i=0; i<rate; i++) last=frame(0.25f);
         assert(last==0.25f);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         (void)limiter_take_reduction_cdb();
         frame(0.25f);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         assert(limiter_take_reduction_cdb()==0);
         // Bypass maintains delay. A hot right channel is already queued on re-enable.
         limiter_set_enabled(false);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         for (unsigned i=0; i<=n; i++) {
             float l=-0.5f, r=2.0f;
             limiter_process(&l,&r);
             if(i<n) assert(l==0.25f); else assert(l==-0.5f && r==2.0f);
         }
         limiter_set_enabled(true);
-        limiter_begin_block();
+        limiter_begin_block(limiter_get_enabled());
         float l=0,r=0;
         limiter_process(&l,&r);
         assert(fabsf(r-0.891251f)<0.00001f && l==-r*0.25f);
@@ -110,7 +110,7 @@ int main(void)
         assert(peq_set_crossfeed(15) && peq_set_bass_steps(12));
         int max_pcm=0;
         for (unsigned i=0;i<rate;i++) {
-            if(i%48==0){peq_begin_block();limiter_begin_block();}
+            if(i%48==0){peq_publish_core0(); peq_begin_block();limiter_begin_block(limiter_get_enabled());}
             peq_process_float(i%233<115?8000000:-8000000, i%91<45?2000000:-2000000,&l,&r);
             limiter_process(&l,&r);
             assert(isfinite(l) && isfinite(r));

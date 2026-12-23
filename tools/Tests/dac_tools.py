@@ -41,7 +41,7 @@ def records(port, log):
                 try:
                     if "uart_tx_drops" in row:
                         row["uart_tx_drops"] = int(row["uart_tx_drops"])
-                    for key in ("direct", "direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"):
+                    for key in ("dma_late", "dsp_config_swaps", "direct", "direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"):
                         if key in row:
                             row[key] = int(row[key])
                     yield {**row, **{k: int(row[k]) for k in FIELDS}}
@@ -78,6 +78,10 @@ class Playback:
                 or any(row[k] < self.last[k] for k in self.counters)):
             self.reason = "Missing reports or board reset"
             return True
+        if "dma_late" in self.first and ("dma_late" not in row or
+                row["dma_late"] < self.last["dma_late"]):
+            self.reason = "DMA diagnostics missing or reset"
+            return True
         self.counts = {k: row[k] - self.first[k] for k in self.counters}
         self.gaps += row["usb_gaps_over_2ms"]
         self.peak_gap = max(self.peak_gap, row["usb_gap_max_us"])
@@ -94,18 +98,28 @@ class Playback:
             return "INCOMPLETE - " + (self.reason or "No active playback detected")
         bits, rate = self.fmt
         audio_errors = sum(self.counts[k] for k in COUNTERS[:-1])
+        if "dma_late" in self.first:
+            late = self.last["dma_late"] - self.first["dma_late"]
+            audio_errors += late
         budget = 48000000 / rate  # 48 stereo frames per DMA block
         peak = self.last["max_irq_us"]
         new_peak_over_budget = peak > self.first["max_irq_us"] and peak >= budget
         verdict = ("FAIL" if audio_errors else "INCOMPLETE" if self.reason or self.elapsed < self.goal
                    else "REVIEW" if self.gaps or self.counts[self.drop_field] or new_peak_over_budget
                    else "PASS")
+        timing = f"irq_peak_us={peak}  audio_headroom_us={budget-peak:.1f} (estimate)"
+        if "dma_late" in self.first:
+            timing += f"  dma_late={late}"
+        else:
+            timing += "  dma_late=unavailable"
+        if "dsp_config_swaps" in self.first and "dsp_config_swaps" in self.last:
+            timing += f"  dsp_config_swaps={self.last['dsp_config_swaps']-self.first['dsp_config_swaps']}"
         return "\n".join([
             f"{verdict} | {bits}-bit / {rate} Hz | {self.elapsed}/{self.goal} s | fw={self.first.get('fw','?')}",
             "New events: " + "  ".join(f"{k}={v}" for k, v in self.counts.items()),
             f"USB gaps >2 ms: {self.gaps} | longest gap: {self.peak_gap} us | max absolute feedback: {self.peak_feedback} ppm",
             f"IRQ peak since boot: {self.first['max_irq_us']} -> {peak} us | block budget: {budget:.1f} us",
-            self.reason
+            timing, self.reason
         ]).rstrip()
 
 
@@ -138,6 +152,10 @@ class DirectCheck(Playback):
             self.baseline = (left, right)
             print("Direct Mode: expecting exact samples." if mode == 3 else
                   "DSP active: checking PCM equality after lookahead alignment.")
+        elif "dma_late" in self.first and row.get("dma_late", 0) > self.first["dma_late"]:
+            super().update(row)
+            self.reason = "DMA reload deadline missed"
+            return True
         elif mode != self.mode or run != self.run:
             self.reason = "Mode changed or continuous stream ended"
             return True
@@ -238,6 +256,11 @@ class FormatSweep:
             missed = row["iteration"] != prev["iteration"] + 1 or not 500 <= dt <= 1500
             self.missing += int(missed)
             errors = sum(row[k]-prev[k] for k in COUNTERS[:-1])
+            if "dma_late" in prev:
+                if "dma_late" not in row or row["dma_late"] < prev["dma_late"]:
+                    self.reason = "DMA diagnostics missing or reset"
+                    return True
+                errors += row["dma_late"] - prev["dma_late"]
             self.events += errors
             self.gaps += row["usb_gaps_over_2ms"]
             self.drops += row[self.drop_field] - prev[self.drop_field]

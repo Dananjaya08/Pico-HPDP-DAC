@@ -16,7 +16,7 @@ static int32_t sample(int32_t l, int32_t r)
 static void settle(void)
 {
     for (int n = 0; n < 384; ++n) {
-        if (n % 48 == 0) peq_begin_block();
+        if (n % 48 == 0) { peq_publish_core0(); peq_begin_block(); }
         assert(abs(sample(100000,100000) - 100000) <= 1);
     }
 }
@@ -59,16 +59,16 @@ int main(void)
             for (int n = 0; n < 300; ++n) sample(0,1000000);
             assert(abs(sample(0,1000000)-700000) < 2);
             assert(peq_set_width(0));
-            peq_begin_block();
+            peq_publish_core0(); peq_begin_block();
             for (int n = 0; n < 128; ++n) sample(1000000,0);
             assert(sample(1000000,0) == 500000);
             assert(peq_set_width(100) && peq_set_crossfeed(0));
-            peq_begin_block();
+            peq_publish_core0(); peq_begin_block();
             for (int n = 0; n < 127; ++n) sample(1000000,0);
             assert(sample(1000000,0) == 0);
         }
         assert(peq_set_crossfeed(30));
-        peq_begin_block();
+        peq_publish_core0(); peq_begin_block();
         for (int n = 0; n < 256; ++n) sample(1000000,0);
     }
 }

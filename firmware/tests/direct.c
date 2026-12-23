@@ -24,6 +24,7 @@ static uint32_t sample(unsigned i)
 
 static void block(unsigned bytes, unsigned rate, bool exact, bool corrupt)
 {
+    peq_publish_core0();
     direct_begin_block(&fade,rate);
     for (unsigned i=0;i<N;i++) {
         uint32_t l=sample(i), r=sample(N-i-1);
@@ -66,6 +67,8 @@ int main(void)
         direct_stats_t cut=direct_stats();
         assert(cut.left_errors>4500 && cut.right_errors>4500);
         assert(cut.frames-flat.frames==100*N);
+        direct_end_block(NULL);
+        assert(!direct_stats().frames && direct_stats().run != cut.run);
         printf("%u-bit / %u Hz: flat DSP matched, -6 dB detected L=%u R=%u\n",
                bytes*8,rate,cut.left_errors,cut.right_errors);
     }

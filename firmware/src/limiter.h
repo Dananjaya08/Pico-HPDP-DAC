@@ -15,5 +15,5 @@ static inline unsigned limiter_delay_frames(uint32_t rate)
     return frames && frames <= LIMITER_MAX_DELAY ? frames : LIMITER_MAX_DELAY;
 }
 void limiter_reset(uint32_t rate);
-void limiter_begin_block(void);
+void limiter_begin_block(bool on);
 void limiter_process(float *left, float *right);

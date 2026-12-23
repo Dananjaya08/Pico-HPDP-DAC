@@ -222,6 +222,7 @@ int main(void)
                     " dither_high_blocks=%" PRIu32
                     " dma_blocks=%" PRIu32
                     "/s max_irq_us=%" PRIu32 " txstall=%" PRIu32
+                    " dma_late=%" PRIu32 " dsp_config_swaps=%" PRIu32
                     " fifo_words=%u tone_active=%u"
                     " ring_fill_min=%" PRIu32
                     " ring_fill_max=%" PRIu32
@@ -234,6 +235,7 @@ int main(void)
                     blocks_per_second,
                     stats.max_irq_duration_us,
                     stats.txstall_events,
+                    stats.dma_late, peq_config_swaps(),
                     stats.tx_fifo_level,
                     stats.tone_active ? 1u : 0u,
                     stats.ring_fill_min,

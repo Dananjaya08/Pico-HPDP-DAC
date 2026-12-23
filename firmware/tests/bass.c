@@ -7,7 +7,7 @@ static double measure(unsigned rate, unsigned hz)
 {
     double in = 0, out = 0;
     for (unsigned i = 0; i < rate/5; ++i) {
-        if (i % 48 == 0) peq_begin_block();
+        if (i % 48 == 0) { peq_publish_core0(); peq_begin_block(); }
         const double x = (int32_t)(1000000 * sin(6.283185307179586 * hz * i / rate));
         int32_t l = (int32_t)x, r = 0;
         peq_process_frame(&l, &r);
@@ -40,7 +40,7 @@ int main(void)
             printf("%u Hz EQ %d: 120 Hz gain %.3f dB\n",rate,enabled,mid);
             assert(fabs(mid - 3.0) < 0.02);
             assert(peq_set_bass_steps(0));
-            peq_begin_block();
+            peq_publish_core0(); peq_begin_block();
             for (int i=0; i<128; ++i) {
                 int32_t l=123456, r=-543210;
                 peq_process_frame(&l,&r);

@@ -23,7 +23,8 @@
 #define I2S_BCK_GPIO 2u
 #define I2S_LRCK_GPIO 3u
 #define I2S_DIN_GPIO 4u
-#define I2S_DMA_CHANNEL_COUNT 2u
+// Keep the last two publications immutable across a late reload.
+#define DMA_BUFFER_COUNT 3u
 #define I2S_TONE_START_SILENCE_US 200000u
 #define I2S_DMA_IRQ_PRIORITY 0x40u
 #define AUDIO_RING_PREFILL_FRAMES 1536u
@@ -35,11 +36,14 @@ typedef enum {
 } rate_change_phase_t;
 
 static uint32_t silence_buffer[I2S_TONE_WORDS_PER_DMA_BUFFER];
-static uint32_t dma_buffers[I2S_DMA_CHANNEL_COUNT][I2S_TONE_WORDS_PER_DMA_BUFFER];
+static uint32_t dma_buffers[DMA_BUFFER_COUNT][I2S_TONE_WORDS_PER_DMA_BUFFER];
 static PIO const i2s_pio = pio0;
 static uint i2s_sm;
 static uint pio_program_offset;
-static uint dma_channels[I2S_DMA_CHANNEL_COUNT];
+static uint data_channel, reload_channel;
+static const uint32_t *volatile next_source;
+static unsigned next_buffer;
+static volatile uint32_t dma_late;
 static uint32_t stream_started_at_us;
 static volatile bool tone_active;
 static volatile bool tone_test_disabled;
@@ -168,145 +172,144 @@ static void fill_rate_change_fade_out(
 static void dma_irq_handler(void)
 {
     const uint32_t started_at_us = time_us_32();
-    const uint32_t pending = dma_hw->ints0;
+    if (!dma_channel_get_irq0_status(reload_channel)) return;
+    dma_irqn_acknowledge_channel(0, reload_channel);
+    // Hardware takes one aligned pointer per block. While rendering, the
+    // next trigger always has a valid, full-length silent block available.
+    next_source = silence_buffer;
+    __dmb();
+    const unsigned channel_index = next_buffer;
+    next_buffer = (next_buffer + 1u) % DMA_BUFFER_COUNT;
+    ++dma_blocks;
 
-    for (uint channel_index = 0; channel_index < I2S_DMA_CHANNEL_COUNT;
-         ++channel_index) {
-        const uint channel = dma_channels[channel_index];
-        const uint32_t channel_mask = 1u << channel;
-        if ((pending & channel_mask) == 0) {
-            continue;
+    if (audio_ring_consume_flush_from_dma_irq()) {
+        stream_state = I2S_TONE_STATE_PREFILL;
+        i2s_audio_fade_reset(&stream_fade);
+    }
+    direct_begin_block(&stream_fade, audio_rate_hz);
+    const bool audio_stream_active = audio_ring_stream_active();
+    if (audio_stream_active) {
+        tone_test_disabled = true;
+        tone_active = false;
+    }
+
+    const uint32_t *source = silence_buffer;
+    __dmb();
+    if (rate_change_phase == RATE_CHANGE_IDLE &&
+        requested_audio_rate_hz != audio_rate_hz) {
+        rate_change_phase = RATE_CHANGE_FADE_OUT;
+    }
+
+    bool rate_changed = false;
+    if (rate_change_phase == RATE_CHANGE_FADE_OUT) {
+        source = dma_buffers[channel_index];
+        fill_rate_change_fade_out(channel_index, audio_stream_active);
+        rate_change_phase = RATE_CHANGE_APPLY;
+    } else if (rate_change_phase == RATE_CHANGE_APPLY) {
+        source = dma_buffers[channel_index];
+        for (uint word = 0; word < I2S_TONE_WORDS_PER_DMA_BUFFER; ++word) {
+            dma_buffers[channel_index][word] = 0u;
+        }
+        audio_ring_flush_from_dma_irq();
+        stream_state = I2S_TONE_STATE_PREFILL;
+        i2s_audio_fade_reset(&stream_fade);
+        apply_audio_rate_from_dma_irq(requested_audio_rate_hz);
+        rate_change_phase = RATE_CHANGE_IDLE;
+        rate_changed = true;
+    } else if (audio_stream_active) {
+        const uint32_t ring_fill = audio_ring_fill_snapshot();
+        if (ring_fill < ring_fill_min) {
+            ring_fill_min = ring_fill;
+        }
+        if (ring_fill > ring_fill_max) {
+            ring_fill_max = ring_fill;
         }
 
-        dma_irqn_acknowledge_channel(0, channel);
-        ++dma_blocks;
-
-        if (audio_ring_consume_flush_from_dma_irq()) {
-            stream_state = I2S_TONE_STATE_PREFILL;
-            i2s_audio_fade_reset(&stream_fade);
-        }
-        direct_begin_block(&stream_fade, audio_rate_hz);
-        const bool audio_stream_active = audio_ring_stream_active();
-        if (audio_stream_active) {
-            tone_test_disabled = true;
-            tone_active = false;
+        if (stream_state == I2S_TONE_STATE_PREFILL &&
+            ring_fill >= AUDIO_RING_PREFILL_FRAMES) {
+            peq_reset_spatial_history();
+            limiter_reset(audio_rate_hz);
+            stream_state = I2S_TONE_STATE_RUN;
         }
 
-        const uint32_t *source = silence_buffer;
-        __dmb();
-        if (rate_change_phase == RATE_CHANGE_IDLE &&
-            requested_audio_rate_hz != audio_rate_hz) {
-            rate_change_phase = RATE_CHANGE_FADE_OUT;
-        }
-
-        bool rate_changed = false;
-        if (rate_change_phase == RATE_CHANGE_FADE_OUT) {
+        if (stream_state == I2S_TONE_STATE_RUN) {
             source = dma_buffers[channel_index];
-            fill_rate_change_fade_out(channel_index, audio_stream_active);
-            rate_change_phase = RATE_CHANGE_APPLY;
-        } else if (rate_change_phase == RATE_CHANGE_APPLY) {
-            source = dma_buffers[channel_index];
-            for (uint word = 0; word < I2S_TONE_WORDS_PER_DMA_BUFFER; ++word) {
+            for (uint word = 0;
+                 word < I2S_TONE_WORDS_PER_DMA_BUFFER;
+                 ++word) {
                 dma_buffers[channel_index][word] = 0u;
             }
-            audio_ring_flush_from_dma_irq();
-            stream_state = I2S_TONE_STATE_PREFILL;
-            i2s_audio_fade_reset(&stream_fade);
-            apply_audio_rate_from_dma_irq(requested_audio_rate_hz);
-            rate_change_phase = RATE_CHANGE_IDLE;
-            rate_changed = true;
-        } else if (audio_stream_active) {
-            const uint32_t ring_fill = audio_ring_fill_snapshot();
-            if (ring_fill < ring_fill_min) {
-                ring_fill_min = ring_fill;
-            }
-            if (ring_fill > ring_fill_max) {
-                ring_fill_max = ring_fill;
+
+            uint32_t available_frames = ring_fill;
+            if (available_frames > I2S_TONE_FRAMES_PER_DMA_BUFFER) {
+                available_frames = I2S_TONE_FRAMES_PER_DMA_BUFFER;
             }
 
-            if (stream_state == I2S_TONE_STATE_PREFILL &&
-                ring_fill >= AUDIO_RING_PREFILL_FRAMES) {
-                peq_reset_spatial_history();
-                limiter_reset(audio_rate_hz);
-                stream_state = I2S_TONE_STATE_RUN;
-            }
+            if (available_frames <
+                I2S_TONE_FRAMES_PER_DMA_BUFFER) {
+                for (uint32_t frame_index = 0;
+                     frame_index < available_frames;
+                     ++frame_index) {
+                    audio_frame_t frame;
+                    if (!audio_ring_pop_from_dma_irq(&frame)) {
+                        available_frames = frame_index;
+                        break;
+                    }
 
-            if (stream_state == I2S_TONE_STATE_RUN) {
-                source = dma_buffers[channel_index];
-                for (uint word = 0;
-                     word < I2S_TONE_WORDS_PER_DMA_BUFFER;
-                     ++word) {
-                    dma_buffers[channel_index][word] = 0u;
+                    const uint32_t fade_level =
+                        (stream_fade.level_q15 *
+                         (available_frames - frame_index - 1u)) /
+                        available_frames;
+                    uint32_t *const destination =
+                        &dma_buffers[channel_index][frame_index * 2u];
+                    pack_stream_frame(&frame, fade_level, destination);
                 }
 
-                uint32_t available_frames = ring_fill;
-                if (available_frames > I2S_TONE_FRAMES_PER_DMA_BUFFER) {
-                    available_frames = I2S_TONE_FRAMES_PER_DMA_BUFFER;
+                ++underruns;
+                stream_state = I2S_TONE_STATE_PREFILL;
+                i2s_audio_fade_reset(&stream_fade);
+            } else {
+                for (uint32_t frame_index = 0;
+                     frame_index < I2S_TONE_FRAMES_PER_DMA_BUFFER;
+                     ++frame_index) {
+                    audio_frame_t frame;
+                    if (!audio_ring_pop_from_dma_irq(&frame)) {
+                        available_frames = frame_index;
+                        break;
+                    }
+
+                    direct_advance(&stream_fade);
+                    uint32_t *const destination =
+                        &dma_buffers[channel_index][frame_index * 2u];
+                    pack_stream_frame(&frame, stream_fade.level_q15, destination);
                 }
 
                 if (available_frames <
                     I2S_TONE_FRAMES_PER_DMA_BUFFER) {
-                    for (uint32_t frame_index = 0;
-                         frame_index < available_frames;
-                         ++frame_index) {
-                        audio_frame_t frame;
-                        if (!audio_ring_pop_from_dma_irq(&frame)) {
-                            available_frames = frame_index;
-                            break;
-                        }
-
-                        const uint32_t fade_level =
-                            (stream_fade.level_q15 *
-                             (available_frames - frame_index - 1u)) /
-                            available_frames;
-                        uint32_t *const destination =
-                            &dma_buffers[channel_index][frame_index * 2u];
-                        pack_stream_frame(&frame, fade_level, destination);
-                    }
-
                     ++underruns;
                     stream_state = I2S_TONE_STATE_PREFILL;
                     i2s_audio_fade_reset(&stream_fade);
-                } else {
-                    for (uint32_t frame_index = 0;
-                         frame_index < I2S_TONE_FRAMES_PER_DMA_BUFFER;
-                         ++frame_index) {
-                        audio_frame_t frame;
-                        if (!audio_ring_pop_from_dma_irq(&frame)) {
-                            available_frames = frame_index;
-                            break;
-                        }
-
-                        direct_advance(&stream_fade);
-                        uint32_t *const destination =
-                            &dma_buffers[channel_index][frame_index * 2u];
-                        pack_stream_frame(&frame, stream_fade.level_q15, destination);
-                    }
-
-                    if (available_frames <
-                        I2S_TONE_FRAMES_PER_DMA_BUFFER) {
-                        ++underruns;
-                        stream_state = I2S_TONE_STATE_PREFILL;
-                        i2s_audio_fade_reset(&stream_fade);
-                    }
                 }
             }
-        } else {
-            stream_state = I2S_TONE_STATE_PREFILL;
-            i2s_audio_fade_reset(&stream_fade);
         }
-
-        if (!audio_stream_active && !tone_test_disabled && tone_active) {
-            source = dma_buffers[channel_index];
-        }
-        if (!rate_changed) {
-            advance_i2s_divider();
-        }
-        direct_end_block(source);
-        dma_channel_set_read_addr(channel, source, false);
-        dma_channel_set_trans_count(
-            channel, I2S_TONE_WORDS_PER_DMA_BUFFER, false);
+    } else {
+        stream_state = I2S_TONE_STATE_PREFILL;
+        i2s_audio_fade_reset(&stream_fade);
     }
+
+    if (!audio_stream_active && !tone_test_disabled && tone_active) {
+        source = dma_buffers[channel_index];
+    }
+    if (!rate_changed) {
+        advance_i2s_divider();
+    }
+    // Publish finished samples before spending time on diagnostics.
+    __dmb();
+    next_source = source;
+    __dmb();
+    const bool late = dma_channel_get_irq0_status(reload_channel);
+    if (late) ++dma_late;
+    direct_end_block(late ? NULL : source);
 
     const uint32_t duration_us = time_us_32() - started_at_us;
     if (duration_us > max_irq_duration_us) {
@@ -321,8 +324,7 @@ bool i2s_tone_init(void)
         return false;
     }
 
-    i2s_tone_fill_dma_buffer(dma_buffers[0]);
-    i2s_tone_fill_dma_buffer(dma_buffers[1]);
+    for (unsigned i = 0; i < DMA_BUFFER_COUNT; ++i) i2s_tone_fill_dma_buffer(dma_buffers[i]);
 
     i2s_sm = pio_claim_unused_sm(i2s_pio, true);
     pio_program_offset = pio_add_program(i2s_pio, &i2s_tone_program);
@@ -357,31 +359,31 @@ bool i2s_tone_init(void)
         pio_sm_put(i2s_pio, i2s_sm, 0);
     }
 
-    dma_channels[0] = dma_claim_unused_channel(true);
-    dma_channels[1] = dma_claim_unused_channel(true);
+    data_channel = dma_claim_unused_channel(true);
+    reload_channel = dma_claim_unused_channel(true);
+    next_source = silence_buffer;
+    next_buffer = dma_late = 0;
 
-    const uint dreq = pio_get_dreq(i2s_pio, i2s_sm, true);
-    for (uint channel_index = 0; channel_index < I2S_DMA_CHANNEL_COUNT;
-         ++channel_index) {
-        const uint channel = dma_channels[channel_index];
-        dma_channel_config channel_config =
-            dma_channel_get_default_config(channel);
-        channel_config_set_transfer_data_size(&channel_config, DMA_SIZE_32);
-        channel_config_set_read_increment(&channel_config, true);
-        channel_config_set_write_increment(&channel_config, false);
-        channel_config_set_dreq(&channel_config, dreq);
-        channel_config_set_chain_to(
-            &channel_config, dma_channels[(channel_index + 1u) % 2u]);
+    dma_channel_config data = dma_channel_get_default_config(data_channel);
+    channel_config_set_transfer_data_size(&data, DMA_SIZE_32);
+    channel_config_set_read_increment(&data, true);
+    channel_config_set_write_increment(&data, false);
+    channel_config_set_dreq(&data, pio_get_dreq(i2s_pio, i2s_sm, true));
+    channel_config_set_chain_to(&data, reload_channel);
+    dma_channel_configure(data_channel, &data, &i2s_pio->txf[i2s_sm],
+                          silence_buffer, I2S_TONE_WORDS_PER_DMA_BUFFER, false);
 
-        dma_channel_configure(
-            channel,
-            &channel_config,
-            &i2s_pio->txf[i2s_sm],
-            silence_buffer,
-            I2S_TONE_WORDS_PER_DMA_BUFFER,
-            false);
-        dma_channel_set_irq0_enabled(channel, true);
-    }
+    // A one-word control transfer reloads READ_ADDR and triggers the data
+    // channel in a single write. Both counts reload on every trigger.
+    _Static_assert(sizeof next_source == sizeof(uint32_t), "DMA pointer size");
+    dma_channel_config reload = dma_channel_get_default_config(reload_channel);
+    channel_config_set_transfer_data_size(&reload, DMA_SIZE_32);
+    channel_config_set_read_increment(&reload, false);
+    channel_config_set_write_increment(&reload, false);
+    dma_channel_configure(reload_channel, &reload,
+                          &dma_channel_hw_addr(data_channel)->al3_read_addr_trig,
+                          &next_source, 1u, false);
+    dma_channel_set_irq0_enabled(reload_channel, true);
 
     irq_set_enabled(DMA_IRQ_0, false);
 
@@ -413,7 +415,7 @@ void i2s_tone_core1_start(void)
     irq_set_priority(DMA_IRQ_0, I2S_DMA_IRQ_PRIORITY);
     irq_set_enabled(DMA_IRQ_0, true);
     pio_sm_set_enabled(i2s_pio, i2s_sm, true);
-    dma_start_channel_mask(1u << dma_channels[0]);
+    dma_start_channel_mask(1u << data_channel);
 }
 
 void audio_dsp_core1_task(void)
@@ -457,6 +459,7 @@ i2s_tone_stats_t i2s_tone_take_stats(void)
 {
     const i2s_tone_stats_t stats = {
         .dma_blocks = dma_blocks,
+        .dma_late = dma_late,
         .max_irq_duration_us = max_irq_duration_us,
         .txstall_events = txstall_events,
         .underruns = underruns,

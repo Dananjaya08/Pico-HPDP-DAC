@@ -9,15 +9,11 @@ static frame_t delay[LIMITER_MAX_DELAY];
 static unsigned length, pos;
 static unsigned hold_frames, hold_left;
 static float gain, attack_step, release, previous_peak, current_peak;
-static bool enabled;
-static atomic_bool requested = true;
+static bool enabled = true;
 static _Atomic float published_gain = 1.0f;
 static atomic_uint meter_epoch;
 static unsigned seen_epoch;
 static float min_gain = 1.0f, block_min = 1.0f;
-
-void limiter_set_enabled(bool on) { requested = on; }
-bool limiter_get_enabled(void) { return requested; }
 
 uint16_t limiter_take_reduction_cdb(void)
 {
@@ -46,11 +42,11 @@ void limiter_reset(uint32_t rate)
     gain = min_gain = block_min = 1.0f;
     published_gain = 1.0f;
     attack_step = current_peak = previous_peak = 0.0f;
-    enabled = requested;
 }
 
-void limiter_begin_block(void)
+void limiter_begin_block(bool on)
 {
+    enabled = on;
     // A poll can arrive mid-block. Always include that whole block in the new window.
     const unsigned epoch = meter_epoch;
     if (seen_epoch != epoch) {
@@ -60,7 +56,6 @@ void limiter_begin_block(void)
     min_gain = fminf(min_gain, block_min);
     published_gain = min_gain;
     block_min = 1.0f;
-    enabled = requested;
 }
 
 void limiter_process(float *left, float *right)

@@ -102,3 +102,27 @@ Direct Mode changes the audio path without changing the USB device or its sample
 [Interactive diagram](images/micin-system-map.html) (download and open locally) | [Printable PDF](images/micin-system-map.pdf) | [Editable SVG](images/micin-system-map.svg)
 
 ![Boot, USB audio and DSP routes, controls, preset writes and hardware tests](images/micin-system-map.png)
+
+## Audio block safety
+
+Core 0 publishes one snapshot containing EQ, preamp, stereo processing and limiter settings. Core 1 takes it at a 48-frame boundary. Edits coalesce while a snapshot is waiting. Scalar changes preserve any ongoing coefficient ramp.
+
+One DMA channel streams to PIO. A second channel reloads its read address from a single pointer. Core 1 points this at silence during rendering and publishes a completed buffer before PCM comparison. Three rotating buffers keep recent publications intact. An extended delay before interrupt entry can repeat the last buffer.
+
+Timed USB and UART reports show the following values.
+
+- `dma_late` counts detected reloads during rendering. Any increase fails playback. Interrupts can coalesce, so this is a lower bound.
+- `dsp_config_swaps` counts snapshots consumed during the test. Several edits may share one snapshot.
+- `irq_peak_us` uses the firmware's `max_irq_us` since boot. The tool estimates `audio_headroom_us` by subtracting this peak from the current block duration. This excludes interrupt entry latency and may include a peak at another rate.
+
+Use the [V1 checklist](V1%20Test%20Checklist.txt) for hardware verification.
+
+### Rapid PEQ changes at 96 kHz
+
+The December 24 Windows run recorded six late reloads before the timed baseline and one more about 82 seconds into the five-minute interval. The 511 microsecond IRQ peak was already present at baseline. The log cannot identify the cause of the later reported bass distortion.
+
+The revised firmware interpolates small single-band adjustments while retaining filter history. Large or multi-band changes fade the affected bands individually through unity, replace their coefficients and clear their delay state at zero wet mix, then fade them back in. Each leg takes 128 frames. A filter cut can briefly let more signal through during an edit.
+
+The host regression in `firmware/tests/peq_rates.c` uses a 40 Hz sine at 10% full scale and alternates 500 Hz at -12 dB and 30 Hz at +12 dB every 8 ms. Peak before limiting dropped from 1.1662 to 0.1877 full scale. This synthetic test does not measure DMA deadlines or analog output.
+
+Windows retest on 2026-12-24 at 01:55 passed all 300 seconds at 24-bit / 96 kHz. The tool recorded 5,950 DSP configuration swaps, zero late reloads, zero audio errors and no USB gaps over 2 ms. Peak IRQ duration rose from 388 to 443 microseconds against a 500 microsecond budget. The listener reported no distortion or freezes. Reset recovery remains untested on this revision.

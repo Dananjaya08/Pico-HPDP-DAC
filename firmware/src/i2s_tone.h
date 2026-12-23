@@ -11,6 +11,7 @@ typedef enum {
 
 typedef struct {
     uint32_t dma_blocks;
+    uint32_t dma_late;
     uint32_t max_irq_duration_us;
     uint32_t txstall_events;
     uint32_t underruns;
