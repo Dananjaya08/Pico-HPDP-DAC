@@ -2,7 +2,9 @@ PICO HPDP DAC  |  V1 TEST CHECKLIST
 
 Reusable test sheet. See document/ROADMAP.md for recorded results.
 Start with 00 - START HERE - DAC Tests.cmd in the project folder.
-Open 5 for Pico HPDP DAC.uf2, 6 for WAV files, 4 for all reports or 8 for the latest.
+On Windows x64, use Python 3.12+ and choose 9 to build from source.
+Wait for BUILD OK before copying the UF2. Option 5 only opens the output folder.
+Open 6 for WAV files, 4 for all reports or 8 for the latest report.
 Use low volume with a line input or headphone amplifier.
 
 WINDOWS                                      ANDROID

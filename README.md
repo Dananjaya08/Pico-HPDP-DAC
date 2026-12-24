@@ -2,7 +2,7 @@
 
 **High Performance Digital Processing**
 
-**[Start here](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd)** on Windows. Double-click the numbered launcher in the project root. Choose **2** for Windows tests, **3** for Android or **7** for the [V1 checklist](document/V1%20Test%20Checklist.txt).
+**[Start here](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd)** on Windows. Double-click the numbered launcher in the project root. Choose **9** to [build your own UF2](#windows-x64-toolbox-build), **2** for Windows tests, **3** for Android or **7** for the [V1 checklist](document/V1%20Test%20Checklist.txt).
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
@@ -13,16 +13,16 @@ A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshar
 
 [Wiring](#hardware-and-wiring) · [Build and flash](#build-and-flash) · [Windows controller](#using-the-control-app-on-windows) · [OLED controls](#oled-and-buttons) · [Roadmap](document/ROADMAP.md) | [GPLv3](#license)
 
-![Pico DAC controller connected at 48 kHz with ten EQ nodes and a combined response curve](document/images/controller.png)
+![Pico HPDP DAC web controller at 24-bit / 96 kHz with a stored preset, DSP controls and the response graph](document/images/controller-overview.png)
 
-These screenshots show an earlier build labeled **Pico DAC** or **Pico DAC USB audio development**. The current firmware advertises **Pico HPDP DAC**.
+The **high load dsp** preset shown here is a stress-test example. For a neutral starting point, load the **Flat** factory preset.
 
-The colored curves show individual filters. The red line includes enabled EQ bands, preamp and bass boost before limiting. This example shows the limiter bypassed. Factory presets start with the limiter **enabled**. User slots remember the limiter setting.
+The colored curves show individual filters. The red line includes enabled EQ bands, preamp and bass boost before limiting. The stereo limiter is enabled in this example. Factory presets start with the limiter **enabled**. User slots remember the limiter setting.
 
 > [!IMPORTANT]
 > **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. The cause remains unresolved pending a test with a suitable load. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
 
-The [preset library](#preset-library) is a development feature awaiting a physical power-cycle test. The prototype passed five-minute 24-bit/96 kHz USB playback checks on Windows and a vivo V25e running Funtouch OS 14. Windows also passed a 30-second 24-bit/88.2 kHz check. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
+The prototype recalled its saved [preset](#preset-library) and brightness settings after a power cycle. The prototype passed five-minute 24-bit/96 kHz USB playback checks on Windows and a vivo V25e running Funtouch OS 14. Windows also passed a 30-second 24-bit/88.2 kHz check. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
 
 ## System overview
 
@@ -57,9 +57,9 @@ The diagram shows the **3.3 V VIN version** of the GY-PCM5102 module. Check the 
 
 ## Windows toolbox
 
-Install Python 3, then double-click [00 - START HERE - DAC Tests.cmd](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd) in the project root. The only extra package needed for the serial tools is pySerial.
+Install Python 3.12 or newer, then double-click [00 - START HERE - DAC Tests.cmd](00%20-%20START%20HERE%20-%20DAC%20Tests.cmd) in the project root. The only extra package needed for the serial tools is pySerial.
 
-| Option | Opens |
+| Option | Action |
 | --- | --- |
 | 1 | WebHID controller in your browser |
 | 2 | USB playback checks and raw logs |
@@ -69,17 +69,30 @@ Install Python 3, then double-click [00 - START HERE - DAC Tests.cmd](00%20-%20S
 | 6 | Generate or open the stereo WAV test pack in `tools/Test Audio` |
 | 7 | V1 testing checklist |
 | 8 | Most recently modified report |
+| 9 | [Build the firmware](#build-and-flash) and open the UF2 folder on success |
 
 ### Where files live
 
 - `tools/Firmware` contains one shared Windows and Android image after building. `tools/Test Audio` holds generated WAVs.
 - `tools/Reports/USB` and `tools/Reports/UART` separate the two logging paths. Completed reports include the date, result, and format or scan type in their names.
-- `tools/Controller` holds the WebHID app. `tools/Tests` contains the test runner and audio generator.
+- `tools/Controller` holds the WebHID app. `tools/Tests` contains the [firmware builder](tools/Tests/build_firmware.py), test runner and audio generator.
 - `firmware/src` and `firmware/tests` contain firmware code and host tests. `firmware/build` contains local build products.
 - `document` contains the roadmap, checklist, protocol and references. `document/history` holds early evaluations.
 - `archive` is local only. It holds the original projects, reference screenshots and camera files.
 
 ## Build and flash
+
+### Windows x64 toolbox build
+
+1. Install Python 3.12 or newer and enable **Add Python to PATH**. On GitHub, choose **Code > Download ZIP** and extract the whole folder to a short, writable path such as `C:\HPDP`. A Git checkout also works.
+2. Double-click **00 - START HERE - DAC Tests.cmd** and select **9**. The builder reuses matching packages in your Pico SDK installation under your Windows profile. Missing packages download from Raspberry Pi, xPack, Kitware and Ninja (up to 395 MB). It checks their SHA-256 hashes before extraction and caches them under `%LOCALAPPDATA%\HPDP\tools`.
+3. Wait for **BUILD OK**. The firmware folder opens with **Pico HPDP DAC.uf2**. Use this development image for local tests only. Flash manually using the steps below.
+
+You can build offline once all six packages are available. Building needs neither a connected DAC nor pySerial. To build from a terminal, run `python tools/Tests/build_firmware.py` from the project root.
+
+**If a build fails**, keep the old UF2 separate from the new test results. The builder replaces the output only after checking the RP2350 UF2 layout. For download or checksum errors, reconnect to the internet and retry option **9**. For compiler errors, check `firmware/build/toolbox/build.log`.
+
+### Manual build
 
 Set `PICO_SDK_PATH` to your Pico SDK 2.3.1 installation. Use an Arm Cortex-M33 toolchain, CMake, Ninja, picotool and pioasm. The repository includes TinyUSB.
 
@@ -87,6 +100,8 @@ Set `PICO_SDK_PATH` to your Pico SDK 2.3.1 installation. Use an Arm Cortex-M33 t
 cmake -S firmware -B firmware/build -G Ninja -DPICO_BOARD=waveshare_rp2350_plus_16mb -DPICO_PLATFORM=rp2350-arm-s -DPICO_COMPILER=pico_arm_cortex_m33_gcc
 cmake --build firmware/build
 ```
+
+### Flash the board
 
 Hold **BOOT** while connecting USB, then copy `tools/Firmware/Pico HPDP DAC.uf2` to the bootloader drive. The board restarts after the copy. Keep the amplifier turned down during startup.
 
@@ -109,7 +124,7 @@ Start playback and check the OLED or **USB input** in the controller. These show
 
 ### Tune the sound
 
-![Stereo width, headphone crossfeed and bass boost controls at their neutral values](document/images/dsp.png)
+![Lower half of the web controller showing all ten EQ bands with filter type, gain, frequency and Q controls](document/images/controller-bands.png)
 
 1. Play a stereo track. Set **Preamp** to -4 dB for a flat EQ width test. Move **Stereo width** to 115% and compare with **Reset width** at 100%. At 0% both channels play their average. A disabled slider after connecting means the firmware lacks width support.
 2. Drag a numbered graph point horizontally for frequency and vertically for gain. Scroll over it for Q. The band cards allow precise values. Try **Peak** first. Low-pass and high-pass affect the entire track and can make it very quiet.
@@ -184,9 +199,9 @@ Both channels share the same attenuation. The ceiling is -1 dBFS with about 1 ms
 
 ## Diagnostics and development
 
-![Controller telemetry with Core 0 at 7%, Core 1 at 28% and estimated chip temperature at 23.4 degrees Celsius](document/images/telemetry.png)
+The [controller overview](document/images/controller-overview.png) shows the USB input depth, both cores' workload and the temperature estimate just above the graph.
 
-These values are a snapshot. Core 0 handles USB, the screen, buttons and filter preparation. Core 1 handles audio DMA and DSP. The chip temperature is an uncalibrated estimate.
+The readings refresh every 2.5 seconds. Core 0 handles USB, the screen, buttons and filter preparation. Core 1 handles audio DMA and DSP. The chip temperature is an uncalibrated estimate.
 
 ### Windows playback check
 

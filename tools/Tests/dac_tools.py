@@ -571,6 +571,9 @@ def menu():
   7   V1 test checklist
   8   Latest test report
 
+  BUILD
+  9   Build firmware (Windows x64, downloads missing tools)
+
   0   Exit
 """)
         choice = input("Select [1]: ").strip() or "1"
@@ -581,6 +584,11 @@ def menu():
                 controller = TOOLS / "Controller" / "peq_controller.py"
                 subprocess.Popen([sys.executable, str(controller)],
                                  creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif choice == "9":
+                builder = TOOLS / "Tests" / "build_firmware.py"
+                result = subprocess.run([sys.executable, "-u", str(builder)])
+                if result.returncode == 0:
+                    os.startfile(TOOLS / "Firmware")
             elif choice == "7":
                 os.startfile(TOOLS.parent / "document" / "V1 Test Checklist.txt")
             elif choice == "8":
@@ -600,7 +608,7 @@ def menu():
                 folder = TOOLS / ("Reports" if choice == "4" else "Firmware")
                 folder.mkdir(exist_ok=True, parents=True)
                 if choice == "5" and not any(folder.glob("*.uf2")):
-                    print("No firmware built yet. See Build and flash in README.md.")
+                    print("No firmware built yet. Choose 9 in the main menu.")
                 os.startfile(folder)
             elif choice in ("2", "3"):
                 uart = adapter_port() if choice == "3" else None

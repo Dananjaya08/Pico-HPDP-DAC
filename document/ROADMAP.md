@@ -9,7 +9,7 @@ Direct Mode and audio block safety are on **main**. The firmware, controller and
 | Direct Mode | Complete for V1. Eight formats tested in software. Paired hardware test passed on Windows at 24-bit / 96 kHz. | Further Direct scans are optional. |
 | USB playback | Windows covered all eight formats cleanly. Android covered all eight with three underruns around transitions. | Investigate Android rate changes separately from Direct verification. |
 | Endurance | Android completed 30 minutes at 24/96. Two Windows runs ended on stream closures after 1,457 and 1,100 seconds with no new audio errors. | Windows endurance remains incomplete. Equivalent full-DSP load across runs is unconfirmed. |
-| Controls | Volume and track keys worked on both platforms. Sleep and resume worked without manual recovery. | Android playback with the screen locked remains unconfirmed. |
+| Controls | Volume and track keys worked on both platforms. Sleep and resume worked without manual recovery. | Screen lock was tested only in the final second of the Android run. Extended locked playback remains unverified. |
 | Storage | Save during playback and power-cycle recall of preset, DSP and brightness passed by observation. | Log repeated writes at 96 kHz and check overwrite, rename and delete after reboot. |
 | Limiter | Earlier distortion occurred with low-impedance earphones connected directly to line out. | Repeat with a suitable amplifier before drawing conclusions. |
 
@@ -17,9 +17,11 @@ Direct Mode and audio block safety are on **main**. The firmware, controller and
 
 The latest Windows 24/96 DSP run passed for 300 seconds with 5,950 settings updates and zero detected late reloads. Playback returned automatically after a hardware reset. See [test details](PROJECT_CONTEXT.md#rapid-peq-changes-at-96-khz).
 
-1. Run the [30-second Android screen-lock check](V1%20Test%20Checklist.txt) on the updated firmware.
-2. Review the [V1 candidate notes](V1_RELEASE.md) and collect current controller and OLED images.
-3. Resolve the development USB identifiers and third-party notices before publishing a UF2.
+The Android 24/96 UART retest passed for 30 seconds with zero audio errors, zero late reloads and a 388 microsecond peak IRQ duration. The phone was locked only at the end. The [screen-lock check](V1%20Test%20Checklist.txt) remains optional.
+
+1. Prepare a source-only release. [Windows toolbox option 9](../README.md#windows-x64-toolbox-build) builds the local UF2. A clean export built with the downloaded tools and the existing installation also built successfully.
+2. Review the [V1 candidate notes](V1_RELEASE.md). The README now shows both halves of the web controller alongside the existing OLED photos.
+3. Review third-party notices for the source release. Defer public UF2 distribution until the USB identifiers and binary notices are resolved.
 
 ### Direct Mode hardware verification
 
