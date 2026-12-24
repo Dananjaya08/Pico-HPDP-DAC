@@ -15,6 +15,15 @@ After choosing 2 or 3, select a test
 1 = 5 minutes   2 = 30 seconds   3 = 30 minutes   4 = raw log   5 = format scan
 Ctrl+C stops a test. The raw viewer does not save a report.
 
+8 = Android V1 check (main menu 3, adapter COM port, then 8)
+[ ] Use the current UF2. Load a saved DSP preset and turn Direct off.
+    Start a 24-bit / 96 kHz song in Mornye bit-perfect mode at low volume.
+    Choose 8 and lock the phone when prompted. Keep the song playing for
+    the full 30 seconds. Unlock and confirm sound continued without glitches.
+    Send the summary and any listening notes. Reports go to tools/Reports/UART.
+    The monitor checks the USB stream and counters. Lock and sound need
+    listener confirmation. This check is separate from the endurance run.
+
 8 = Reset recovery (Windows USB only, main menu 2 then 8)
 [ ] Play music at low volume. Wait for the prompt, then press RESET once.
     Leave USB plugged in and keep the same output selected. The tool reconnects

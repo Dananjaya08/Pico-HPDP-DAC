@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import io
 import unittest
-from dac_tools import DirectCheck, FormatSweep, ResetCheck, records, FIELDS
+from dac_tools import AndroidCheck, DirectCheck, FormatSweep, ResetCheck, records, FIELDS
 
 
 def report(i, bits=24, rate=96000, **fields):
@@ -12,6 +12,25 @@ def report(i, bits=24, rate=96000, **fields):
     row["usb_rx_bytes/s"] = rate * bits // 4
     row.update(fields)
     return row
+
+
+class AndroidTests(unittest.TestCase):
+    def test_android(self):
+        for fields, verdict in [({}, "PASS"), ({"dma_late": 1}, "FAIL"),
+                                ({"uart_tx_drops": 1}, "REVIEW"), ({"max_irq_us": 511}, "REVIEW")]:
+            check = AndroidCheck()
+            for i in range(31):
+                row = report(i, dma_late=0, direct=0)
+                if i >= 10:
+                    row.update(fields)
+                self.assertEqual(check.update(row), i == 30)
+            self.assertTrue(check.summary().startswith(verdict))
+
+    def test_wrong_format_or_firmware(self):
+        for row in (report(1, rate=48000, dma_late=0), report(1, bits=16, dma_late=0), report(1), report(1, dma_late=0, direct=3)):
+            check = AndroidCheck()
+            self.assertTrue(check.update(row))
+            self.assertTrue(check.summary().startswith("INCOMPLETE"))
 
 
 class ResetTests(unittest.TestCase):

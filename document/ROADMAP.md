@@ -1,8 +1,8 @@
 # Development roadmap
 
-## V1 checkpoint, 2026-12-23
+## V1 checkpoint, 2026-12-24
 
-The current development branch is **feature/direct-mode**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
+Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
 
 | Area | Evidence | Remaining work |
 | --- | --- | --- |
@@ -13,11 +13,13 @@ The current development branch is **feature/direct-mode**. The firmware, control
 | Storage | Save during playback and power-cycle recall of preset, DSP and brightness passed by observation. | Log repeated writes at 96 kHz and check overwrite, rename and delete after reboot. |
 | Limiter | Earlier distortion occurred with low-impedance earphones connected directly to line out. | Repeat with a suitable amplifier before drawing conclusions. |
 
-### Next session
+### V1 release preparation
 
-1. Apply the agreed branding to the USB strings, controller, OLED and build outputs together.
-2. Review the open playback, storage and analog checks above. Keep generated reports local.
-3. Review the branch before merging and preparing a V1 release. Resolve USB ID requirements before distributing binaries.
+The latest Windows 24/96 DSP run passed for 300 seconds with 5,950 settings updates and zero detected late reloads. Playback returned automatically after a hardware reset. See [test details](PROJECT_CONTEXT.md#rapid-peq-changes-at-96-khz).
+
+1. Run the [30-second Android screen-lock check](V1%20Test%20Checklist.txt) on the updated firmware.
+2. Review the [V1 candidate notes](V1_RELEASE.md) and collect current controller and OLED images.
+3. Resolve the development USB identifiers and third-party notices before publishing a UF2.
 
 ### Direct Mode hardware verification
 

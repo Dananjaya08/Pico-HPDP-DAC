@@ -9,7 +9,7 @@ The original Pico HPDP DAC software uses [GPL-3.0-only](../LICENSE). The compone
 | USB stack | [TinyUSB](https://github.com/hathach/tinyusb) is included under [firmware/third_party/tinyusb](../firmware/third_party/tinyusb). Keep the [MIT license](../firmware/third_party/tinyusb/LICENSE) and individual file notices. Some bundled files have their own terms. |
 | SDK import and build dependency | [pico_sdk_import.cmake](../firmware/pico_sdk_import.cmake) carries the Raspberry Pi BSD 3-Clause notice. Building uses Pico SDK 2.3.1. See the [SDK license](https://github.com/raspberrypi/pico-sdk/blob/master/LICENSE.TXT) and notices in the SDK version used to build the release. |
 | I²S output | [i2s_tone.pio](../firmware/src/i2s_tone.pio) credits Raspberry Pi and adapts [audio_i2s.pio](https://github.com/raspberrypi/pico-extras/blob/master/src/rp2_common/pico_audio_i2s/audio_i2s.pio) under the [Pico Extras BSD 3-Clause license](https://github.com/raspberrypi/pico-extras/blob/master/LICENSE.TXT). |
-| OLED bitmap font | [oled.c](../firmware/src/oled.c) identifies the earlier ESP32 project as the source. All 95 glyphs match the previous RP2350 project. The original upstream source of that earlier font is unconfirmed. |
+| OLED bitmap font | [oled.c](../firmware/src/oled.c) identifies the earlier ESP32 project as the source. All 95 glyphs match the previous RP2350 project. The owner reports that Hydrogen 4 in AGY generated the 5x7 font during ESP32-S3 development. The origin and licensing of any matching upstream glyphs remain unverified. |
 
 Before a binary release, assemble the applicable license texts, copyright notices and disclaimers with the download. Check the actual SDK, linked libraries and bundled components used for that build.
 

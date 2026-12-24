@@ -32,7 +32,7 @@ Core 0 receives USB audio and handles controls. Core 1 reads the shared ring buf
 
 ![Audio signal flow with separate EQ bypass and Direct Mode routes](document/images/micin-signal-flow.png)
 
-**V1 test status, 2026-12-23.** Host tests exercised all eight formats. On Windows at 24-bit / 96 kHz, the comparison detected changes with DSP active and matched all 960,000 stereo frames with Direct on. The check covers steady USB PCM through DMA memory. The other Direct hardware formats and Android Direct checks are optional and unverified. See [validation results and open issues](document/ROADMAP.md).
+**V1 test status, 2026-12-24.** Windows 24/96 passed a five-minute DSP stress test and resumed playback automatically after one hardware reset. Host tests exercised all eight formats. On Windows at 24-bit / 96 kHz, the comparison detected changes with DSP active and matched all 960,000 stereo frames with Direct on. The check covers steady USB PCM through DMA memory. The other Direct hardware formats and Android Direct checks are optional and unverified. See [validation results and open issues](document/ROADMAP.md).
 
 ## Hardware and wiring
 
@@ -218,6 +218,11 @@ Core 0 takes independent left and right references from received USB bytes. Core
 3. The logger records formats reported by the DAC. It looks for ten consecutive seconds per format with the expected payload rate (within 2%), continuous reports, no new audio errors and no USB gaps over 2 ms. It stops after covering all eight, five minutes from first playback, ten seconds idle or Ctrl+C. Check the saved report in option **4**. Unverified formats may have been converted upstream. This check cannot prove bit accuracy or identify the source file.
 
 For the separate 30-minute Android endurance check, select **3**, enter the port and choose **3**. Repeat one 24/96 song or **Repeat - 24bit - 96000Hz.wav** continuously. If the player closes the stream between repeats, use a longer recording. For deliberate USB reconnect tests use raw logs separately, a known-good data cable and a direct connection.
+
+### Quick recovery checks
+
+- Windows menu **2 > 8** follows a board reset across USB reconnection. Wait for the prompt before pressing RESET.
+- Android menu **3 > adapter port > 8** runs a 30-second 24/96 DSP check. Start playback with Direct off and lock the phone when prompted. Confirm audible playback separately.
 
 ### Android playback diagnostics
 

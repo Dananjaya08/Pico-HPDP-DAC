@@ -123,6 +123,33 @@ class Playback:
         ]).rstrip()
 
 
+class AndroidCheck(Playback):
+    """Short V1 UART regression at a fixed USB format."""
+    def __init__(self):
+        super().__init__(30, uart=True)
+
+    def update(self, row):
+        done = super().update(row)
+        if self.last and self.fmt != (24, 96000):
+            self.reason = "Expected 24-bit / 96000 Hz. Check the player, track and USB output."
+            return True
+        if self.last and "dma_late" not in row:
+            self.reason = "Missing DMA deadline counter. Check firmware version."
+            return True
+        if self.last and row.get("direct") != 0:
+            self.reason = "DSP test requires Direct Mode off throughout playback."
+            return True
+        if self.elapsed == 5:
+            print("\nLock the phone now. Keep music playing until the result.")
+        return done
+
+    def summary(self):
+        result = super().summary()
+        if self.last and self.last["max_irq_us"] >= 500 and result.startswith("PASS"):
+            result = "REVIEW" + result[4:] + "\nIRQ peak since boot reached the 500 us budget."
+        return result + "\nConfirm phone lock and uninterrupted sound separately."
+
+
 class DirectCheck(Playback):
     """Measure a single uninterrupted interval. Counters cover whole DMA blocks."""
     def __init__(self, uart=False):
@@ -453,7 +480,9 @@ def latest_report():
 
 def report_name(test, stamp, source, summary):
     result = summary.split()[0]
-    if isinstance(test, ResetCheck):
+    if isinstance(test, AndroidCheck):
+        detail = "Android V1 regression"
+    elif isinstance(test, ResetCheck):
         detail = "Reset recovery"
     elif isinstance(test, DirectCheck):
         detail = {0: "DSP comparison", 3: "Direct Mode"}.get(test.mode, "PCM comparison") + (f" - {test.fmt[0]}bit {test.fmt[1]}Hz" if test.last else "")
@@ -477,11 +506,15 @@ def adapter_port():
             return name
 
 
-def diagnostics(uart, raw, seconds, direct=False, reset=False):
+def diagnostics(uart, raw, seconds, direct=False, reset=False, android=False):
     if raw:
         monitor(None, None, uart)
         return
-    if reset:
+    if android:
+        print("Use Mornye bit-perfect playback with a 24/96 track already running.")
+        print("Direct OFF. Use a saved DSP preset. Keep the same track and format.")
+        test = AndroidCheck()
+    elif reset:
         test = ResetCheck()
     elif direct and seconds is None:
         print("Lower host volume and enable Direct Mode before starting the playlist.")
@@ -575,12 +608,14 @@ def menu():
                     continue
                 print("\n  ANDROID / UART" if uart else "\n  WINDOWS / USB")
                 print("  1   Five minutes\n  2   30 seconds\n  3   30 minutes\n  4   Live raw logs\n  5   Eight-format playlist scan\n  6   PCM equality / DSP or Direct Mode (10 seconds)\n  7   Direct Mode / eight-format playlist")
-                if not uart:
+                if uart:
+                    print("  8   Android V1 / 24-bit 96 kHz screen lock (30 seconds)")
+                else:
                     print("  8   Reset recovery (USB auto-reconnect)")
                 print("  0   Back")
                 mode = input("Select [1]: ").strip() or "1"
-                if mode == "8" and not uart:
-                    diagnostics(None, False, None, reset=True)
+                if mode == "8":
+                    diagnostics(uart, False, None, reset=not uart, android=bool(uart))
                     continue
                 if mode not in ("1", "2", "3", "4", "5", "6", "7"):
                     continue
