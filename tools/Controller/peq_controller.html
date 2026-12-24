@@ -272,7 +272,7 @@ directButton.addEventListener("click",async()=>{
     }
   }
 });
-async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const version=directRevision,a=await command(5);if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);await syncPreset(a);document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const version=directRevision,a=await command(5);if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);if(await syncPreset(a))return;document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
 const limitValue=document.querySelector("#limitValue");
 let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
@@ -336,15 +336,32 @@ function showPreset(id,flags){
   presetLabel.textContent=(catalog[id]||"Flat")+(flags&4?" * Unsaved edits":"")+" / "+text;
   presetLabel.style.color=flags?"#ffb06a":"var(--green)";
 }
-async function refreshLibrary(count){
+// An OLED recall can land between any two HID replies. Keep the entire
+// read private until the last slot confirms the starting revision.
+async function readPresetSnapshot(){
+  for(let attempt=0;attempt<3;attempt++){
+    const before=await command(5);
+    const info=await command(1);
+    const filters=[],names=[];
+    for(let i=0;i<10;i++){
+      const b=await command(2,p=>p[3]=i);
+      filters.push({type:b[14]??0,frequency_hz:getU32(b,15)/100||getU32(b,5),
+        gain_db:getI16(b,9)/100,q:getU16(b,11)/1000,enabled:!!b[13]});
+    }
+    let reply;
+    for(let i=0;i<info[22];i++){
+      reply=await command(16,p=>p[3]=i);
+      if(reply[6]!==before[19])break;
+      names.push(new TextDecoder().decode(reply.slice(8,24)).split("\0")[0]);
+    }
+    if(names.length===info[22])return {info,filters,names,reply};
+  }
+  throw Error("Preset changed repeatedly. Pause OLED edits and retry.");
+}
+function renderLibrary(names,reply){
+  const count=names.length;
   library.hidden=!count;
   if(!count){catalog=[];catalogRevision=-1;return}
-  const names=[];
-  let reply;
-  for(let i=0;i<count;i++){
-    reply=await command(16,a=>a[3]=i);
-    names.push(new TextDecoder().decode(reply.slice(8,24)).split("\0")[0]);
-  }
   catalog=names;catalogRevision=reply[6];
   slot.replaceChildren();
   for(const [label,start,end] of [["Factory",0,8],["My presets",8,count]]){
@@ -361,6 +378,7 @@ async function syncPreset(a){
   if(!catalog.length||presetBusy)return;
   if(a[19]!==catalogRevision){
     if(!sending&&!preBusy&&!limitWriting&&!dirtyBands.size)await loadState();
+    return true;
   }else showPreset(a[17],a[18]);
 }
 function checkName(name){
@@ -394,12 +412,9 @@ for(const [id,op] of Object.entries({recall:17,store:18,rename:19,remove:20})){
   document.getElementById(id).onclick=()=>withLibrary(()=>slotAction(op));
 }
 async function exportSound(){
-  const a=await command(1),sound={version:1,name:catalog[activeSlot],eq:a[4],preampTenths:getI16(a,10),
-    width:a[13],crossfeed:a[15],bassSteps:a[17],limiter:a[19],balance:a[21],bands:[]};
-  for(let i=0;i<10;i++){
-    const b=await command(2,p=>p[3]=i);
-    sound.bands.push({type:b[14],frequency_hz:(getU32(b,15)/100||getU32(b,5)),gain_db:getI16(b,9)/100,q:getU16(b,11)/1000,enabled:!!b[13]});
-  }
+  const {info:a,filters,names,reply}=await readPresetSnapshot();
+  const sound={version:1,name:names[reply?.[4]]||"Live",eq:a[4],preampTenths:getI16(a,10),
+    width:a[13],crossfeed:a[15],bassSteps:a[17],limiter:a[19],balance:a[21],bands:filters};
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([JSON.stringify(sound,null,2)],{type:"application/json"}));
   link.download="HPDP-"+sound.name.replace(/[^a-z0-9_-]/gi,"_")+".json";
@@ -434,7 +449,20 @@ document.querySelector("#importSound").onclick=()=>importFile.click();
 importFile.onchange=()=>{const file=importFile.files[0];importFile.value="";if(file)withLibrary(()=>importSound(file))};
 
 function startTelemetry(){clearInterval(telemetryTimer);pollTelemetry();telemetryTimer=setInterval(pollTelemetry,2500)}
-async function loadState(){const info=await command(1);directSupported=info[23]===1;showDirect(directSupported?info[24]:0);setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);preamp.disabled=unity.disabled=!info[9];showPreamp(getI16(info,10)/10);enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;for(let i=0;i<10;i++){const a=await command(2,r=>r[3]=i);bands[i]={type:a[14]??0,frequency_hz:(getU32(a,15)/100||getU32(a,5)),gain_db:getI16(a,9)/100,q:getU16(a,11)/1000,enabled:!!a[13]}}syncCards();draw();status(`Connected · ${sampleRate/1000} kHz`,"ok");await refreshLibrary(info[22]);startTelemetry()}
+async function loadState(){
+  const {info,filters,names,reply}=await readPresetSnapshot();
+  directSupported=info[23]===1;
+  showDirect(directSupported?info[24]:0);
+  setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);
+  setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);
+  preamp.disabled=unity.disabled=!info[9];
+  showPreamp(getI16(info,10)/10);
+  enabledBox.checked=!!info[4];sampleRate=getU32(info,5)||48000;
+  bands.splice(0,bands.length,...filters);
+  renderLibrary(names,reply);
+  syncCards();draw();status(`Connected \u00b7 ${sampleRate/1000} kHz`,"ok");
+  startTelemetry();
+}
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
 async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}

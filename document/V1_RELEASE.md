@@ -1,27 +1,34 @@
-# Pico HPDP DAC v1.0 release draft
+# Pico HPDP DAC v1.0.0
 
-Target board: Waveshare RP2350-Plus 16 MB with PCM5102A line output, a 128x64 OLED and four buttons. Use a suitable external amplifier for headphones.
+Build a stereo USB DAC with a Waveshare RP2350-Plus 16 MB, a PCM5102A, a 128x64 OLED and four buttons. The board processes audio locally, so you can close the controller and keep listening.
 
-## Build from source
+## Build and listen
 
-V1 is planned as a source-only release. Download and extract the source archive, then follow the [Windows x64 build instructions](../README.md#windows-x64-toolbox-build). Option **9** builds the UF2 locally. The same firmware supports Windows and Android playback. Flashing is manual.
+This is a **source-only release**. The USB identifiers are temporary development values. No prebuilt UF2 is distributed.
+
+1. Download **Source code (zip)** from the GitHub release and extract the full archive.
+2. On Windows x64 with Python 3.12 or newer on PATH, open **00 - START HERE - DAC Tests.cmd** and choose **9**. Missing build tools download once, up to 395 MB. Wait for **BUILD OK**.
+3. Check the [wiring](../README.md#hardware-and-wiring). Turn the amplifier down before connecting the board. The firmware plays a startup test tone. Use a line input or a headphone amplifier with the PCM5102A.
+4. Hold **BOOT** while connecting USB and copy the locally built **tools/Firmware/Pico HPDP DAC.uf2** to the bootloader drive. Choose **1** in the launcher to open the [WebHID controller](../README.md#using-the-control-app-on-windows) in desktop Chrome or Edge.
 
 ## Features
 
-- USB Audio Class 2 stereo at 16 or 24 bits and 44.1, 48, 88.2 or 96 kHz.
-- Ten-band parametric EQ, preamp, bass boost, stereo width, crossfeed, channel balance and limiter.
-- Eight factory presets and ten user slots. Save during playback and recall from the OLED.
-- Direct Mode bypasses DSP. USB media keys, WebHID control and USB or UART logs share one firmware image.
+- UAC2 stereo playback at 16 or 24 bits and 44.1, 48, 88.2 or 96 kHz.
+- Ten-band parametric EQ with seven filter types, preamp, bass boost, stereo width, crossfeed, channel balance and a linked stereo limiter.
+- Eight factory presets and ten user slots, with live saving and OLED recall.
+- Direct Mode bypasses the entire DSP chain. EQ bypass skips only the ten EQ bands.
+- Host volume and track buttons, USB HID control, USB serial logs and UART diagnostics.
 
-## Evidence and limitations
+## Final review
 
-The [test record](PROJECT_CONTEXT.md#rapid-peq-changes-at-96-khz) includes Windows 24/96 stress and reset checks. A previous Android build passed a 30-minute 24/96 run. The latest Android 24/96 playback retest passed for 30 seconds. Locking the phone only in the final second left sustained screen-off playback unverified. Earlier Android format transitions recorded three underruns. The Windows 30-minute run remains incomplete. PCM comparisons cover firmware buffers only.
+- Replaced the legacy font with the printable ASCII subset of Adafruit GFX, preserving the 6 by 8 pixel character cell. See [third-party notices](THIRD_PARTY.md).
+- Preserved the selected audio format during USB suspend so playback can resume without another interface selection. Closing the stream or disconnecting still clears the selection.
+- The controller now checks the preset revision while reading bands and names for display or JSON export. It makes up to three attempts before asking the user to pause edits.
 
-## Maintainer review
+## Test coverage and limits
 
-- **USB IDs.** The [development pair](../firmware/src/usb_ids.h) is temporary. Follow the [distribution checklist](../README.md#usb-identifiers-and-distribution). A possible application route is [pid.codes](https://pid.codes/howto/). Explain why this firmware for a standard board needs a shared ID for controller discovery and serial diagnostics. No allocation has been requested.
-- **Font and notices.** Check [component provenance](THIRD_PARTY.md). Retain a documented font source and applicable notices. Alternatives include the [U8g2 X11 bitmap families](https://github.com/olikraus/u8g2/wiki/fntlistallplain). Check the chosen font's own license and render the longest preset names before changing the 5x7 table.
-- **USB resume.** In [usb_device.c](../firmware/src/usb_device.c), suspend and resume clear the active alternate setting. Incoming packets with a different alternate setting are rejected. Check a real suspend/resume trace for a new SET_INTERFACE or rejected packets. A hardware reset exercises a different path.
-- **Controller readback.** In [peq_controller.html](../tools/Controller/peq_controller.html), loadState reads ten bands before refreshLibrary records the final preset revision. An OLED recall during the read can leave old bands on screen with a current revision. Test by changing presets while connecting. Compare revisions before and after the read and retry if they differ. Neither review finding has been reproduced on the board.
-- **Source package.** Verify the tagged archive includes TinyUSB, the launcher, builder, controller, build instructions, GPL text and dependency notices. Exclude local reports, cached tools and firmware binaries.
-- **Future binary package.** After resolving USB IDs, rebuild from the tag and verify discovery, playback and controls on both platforms. Include the UF2 checksum, matching source and applicable binary notices.
+Earlier board builds passed the Windows five-minute 24/96 DSP test, automatic playback recovery after RESET, and a 30-second Android 24/96 playback test. Windows Direct Mode matched 960,000 steady stereo frames from USB input to DMA memory. This check excludes host processing, physical I2S and analog output.
+
+The final USB resume and controller fixes passed simulated tests. The [hardware follow-up](V1%20Test%20Checklist.txt) covers host sleep and wake, OLED font rendering and preset changes during WebHID readback. Those checks are still pending on the final build.
+
+Earlier Android format changes recorded three underruns. Sustained Android screen-off playback and the Windows 30-minute run remain unverified. See the [test history](ROADMAP.md) and [GPL-3.0-only license](../LICENSE).

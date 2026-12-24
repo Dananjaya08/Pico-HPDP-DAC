@@ -6,7 +6,7 @@
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
-**Development build** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
+**[v1.0.0 source release](document/V1_RELEASE.md)** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
 
 > [!WARNING]
 > **Temporary USB IDs.** This firmware uses VID `0xCAFE` and PID `0xDACC` for development. Other devices may share these IDs, so the controller or log monitor could connect to the wrong device. Before distributing compiled firmware or shipping hardware, [replace both IDs with an authorized pair](#usb-identifiers-and-distribution).
@@ -32,7 +32,7 @@ Core 0 receives USB audio and handles controls. Core 1 reads the shared ring buf
 
 ![Audio signal flow with separate EQ bypass and Direct Mode routes](document/images/micin-signal-flow.png)
 
-**V1 test status, 2026-12-24.** Windows 24/96 passed a five-minute DSP stress test and resumed playback automatically after one hardware reset. Host tests exercised all eight formats. On Windows at 24-bit / 96 kHz, the comparison detected changes with DSP active and matched all 960,000 stereo frames with Direct on. The check covers steady USB PCM through DMA memory. The other Direct hardware formats and Android Direct checks are optional and unverified. See [validation results and open issues](document/ROADMAP.md).
+**V1 hardware tests before the final fixes.** Windows 24/96 passed a five-minute DSP stress test and resumed playback automatically after one hardware reset. Host tests exercised all eight formats. On Windows at 24-bit / 96 kHz, the comparison detected changes with DSP active and matched all 960,000 stereo frames with Direct on. The check covers steady USB PCM through DMA memory. The other Direct hardware formats and Android Direct checks are optional and unverified. See [validation results and open issues](document/ROADMAP.md).
 
 ## Hardware and wiring
 
@@ -84,7 +84,7 @@ Install Python 3.12 or newer, then double-click [00 - START HERE - DAC Tests.cmd
 
 ### Windows x64 toolbox build
 
-1. Install Python 3.12 or newer and enable **Add Python to PATH**. On GitHub, choose **Code > Download ZIP** and extract the whole folder to a short, writable path such as `C:\HPDP`. A Git checkout also works.
+1. Install Python 3.12 or newer and enable **Add Python to PATH**. Download the [v1.0.0 source ZIP](https://github.com/Dananjaya08/Pico-HPDP-DAC/archive/refs/tags/v1.0.0.zip) and extract the whole folder to a short, writable path such as `C:\HPDP`. A Git checkout also works.
 2. Double-click **00 - START HERE - DAC Tests.cmd** and select **9**. The builder reuses matching packages in your Pico SDK installation under your Windows profile. Missing packages download from Raspberry Pi, xPack, Kitware and Ninja (up to 395 MB). It checks their SHA-256 hashes before extraction and caches them under `%LOCALAPPDATA%\HPDP\tools`.
 3. Wait for **BUILD OK**. The firmware folder opens with **Pico HPDP DAC.uf2**. Use this development image for local tests only. Flash manually using the steps below.
 
@@ -114,7 +114,7 @@ Hold **BOOT** while connecting USB, then copy `tools/Firmware/Pico HPDP DAC.uf2`
 <details>
 <summary>Check the Windows playback format</summary>
 
-Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. This development build advertises 16-bit and 24-bit stereo at 44.1, 48, 88.2 and 96 kHz. 16-bit playback has been reported working on the board. The image below shows the earlier 24-bit build.
+Open **Settings → System → Sound**, select the **Pico HPDP DAC** output and check **Format**. The firmware advertises 16-bit and 24-bit stereo at 44.1, 48, 88.2 and 96 kHz. 16-bit playback has been reported working on the board. The image below shows the earlier 24-bit build.
 
 Start playback and check the OLED or **USB input** in the controller. These show the active USB stream format, which can differ from the source file when the host converts audio. If the host closes the stream, the controller shows Idle. Refresh with Ctrl+F5 after flashing.
 

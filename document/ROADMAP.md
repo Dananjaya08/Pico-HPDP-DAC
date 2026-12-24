@@ -13,15 +13,13 @@ Direct Mode and audio block safety are on **main**. The firmware, controller and
 | Storage | Save during playback and power-cycle recall of preset, DSP and brightness passed by observation. | Log repeated writes at 96 kHz and check overwrite, rename and delete after reboot. |
 | Limiter | Earlier distortion occurred with low-impedance earphones connected directly to line out. | Repeat with a suitable amplifier before drawing conclusions. |
 
-### V1 release preparation
+### V1 source release
 
 The latest Windows 24/96 DSP run passed for 300 seconds with 5,950 settings updates and zero detected late reloads. Playback returned automatically after a hardware reset. See [test details](PROJECT_CONTEXT.md#rapid-peq-changes-at-96-khz).
 
 The Android 24/96 UART retest passed for 30 seconds with zero audio errors, zero late reloads and a 388 microsecond peak IRQ duration. The phone was locked only at the end. The [screen-lock check](V1%20Test%20Checklist.txt) remains optional.
 
-1. Prepare a source-only release. [Windows toolbox option 9](../README.md#windows-x64-toolbox-build) builds the local UF2. A clean export built with the downloaded tools and the existing installation also built successfully.
-2. Review the [V1 candidate notes](V1_RELEASE.md). The README now shows both halves of the web controller alongside the existing OLED photos.
-3. Review third-party notices for the source release. Defer public UF2 distribution until the USB identifiers and binary notices are resolved.
+[v1.0.0](V1_RELEASE.md) ships source code and a [Windows builder](../README.md#windows-x64-toolbox-build). The final changes replace the OLED font, retain the selected USB audio format across suspend and retry interrupted controller preset reads. Hardware follow-up is listed in the [V1 checklist](V1%20Test%20Checklist.txt). Public UF2 distribution remains deferred.
 
 ### Direct Mode hardware verification
 

@@ -7,6 +7,16 @@ Wait for BUILD OK before copying the UF2. Option 5 only opens the output folder.
 Open 6 for WAV files, 4 for all reports or 8 for the latest report.
 Use low volume with a line input or headphone amplifier.
 
+V1.0.0 hardware follow-up
+[ ] Check OLED text at normal and enlarged sizes, including lowercase preset
+    names, punctuation and the volume indicator.
+[ ] Suspend and wake the Windows host during playback at both 16 and 24 bits.
+    Check for automatic audio recovery and unexpected packets in the logs.
+    A board RESET is a separate test.
+[ ] Recall a different preset on the OLED while connecting the browser.
+    Verify the displayed name, preamp and ten bands match the same preset.
+    Repeat during JSON export. If the controller asks to retry, stop switching.
+
 WINDOWS                                      ANDROID
 Option 2 with Pico HPDP DAC.uf2              Option 3 with the same firmware
 USB audio and logs share one cable.          Phone to DAC, adapter to PC.

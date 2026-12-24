@@ -92,7 +92,7 @@ static bool media_release_pending;
 
 uint8_t usb_device_pcm_bits(void)
 {
-    return 8u * pcm_sample_bytes(audio_stream_alt);
+    return audio_ring_stream_active() ? 8u * pcm_sample_bytes(audio_stream_alt) : 0u;
 }
 
 bool usb_device_media_key(media_key_t key)
@@ -528,15 +528,22 @@ void tud_umount_cb(void)
 void tud_suspend_cb(bool remote_wakeup_en)
 {
     ++usb_stream_generation;
-    set_audio_stream_alt(PCM_ALT_IDLE);
+    // Suspend pauses transfers. TinyUSB retains ep_out_alt, and the host
+    // may resume sending without selecting the interface again.
+    audio_ring_set_stream_active(false);
     audio_ring_request_flush();
     usb_device_logf("USB suspend remote_wakeup=%u\r\n", remote_wakeup_en ? 1u : 0u);
 }
 
 void tud_resume_cb(void)
 {
-    set_audio_stream_alt(PCM_ALT_IDLE);
-    audio_ring_request_flush();
+    // Unmount, interface close and SET_INTERFACE still update the selected
+    // format. Never restore an old format over a newer host selection.
+    const uint8_t alt = audio_stream_alt;
+    if (alt != PCM_ALT_IDLE) {
+        usb_audio_feedback_set_rate(i2s_tone_requested_rate_hz());
+    }
+    audio_ring_set_stream_active(alt != PCM_ALT_IDLE);
     usb_device_logf("USB resume\r\n");
 }
 
