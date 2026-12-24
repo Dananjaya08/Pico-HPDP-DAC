@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import io
 import unittest
-from dac_tools import DirectCheck, FormatSweep, records, FIELDS
+from dac_tools import DirectCheck, FormatSweep, ResetCheck, records, FIELDS
 
 
 def report(i, bits=24, rate=96000, **fields):
@@ -12,6 +12,47 @@ def report(i, bits=24, rate=96000, **fields):
     row["usb_rx_bytes/s"] = rate * bits // 4
     row.update(fields)
     return row
+
+
+class ResetTests(unittest.TestCase):
+    def setUp(self):
+        self.test = ResetCheck()
+        for i in range(10, 13):
+            self.test.update(report(i, dma_blocks="2000/s"))
+        self.assertEqual(self.test.armed, 12000)
+        self.test.disconnected()
+
+    def test_reopen_without_reset(self):
+        for i in range(14, 22):
+            self.assertFalse(self.test.update(report(i, dma_blocks="2000/s")))
+        self.assertFalse(self.test.rebooted)
+        self.test.deadline = 0
+        self.assertTrue(self.test.expired())
+        self.assertIn("No confirmed reboot", self.test.summary())
+
+    def test_recovery(self):
+        for i in range(2, 8):
+            self.assertEqual(self.test.update(report(i, dma_blocks="2000/s")), i == 7)
+        self.assertTrue(self.test.summary().startswith("PASS"))
+
+    def test_diagnostic_states(self):
+        for i, (key, value, expected) in enumerate([
+                ("usb_rx_bytes/s", 0, "No USB audio"),
+                ("dma_blocks", "0/s", "no DMA"),
+                ("state", "PREFILL", "buffer fill"),
+                ("nonzero", 0, "non-silent")], 2):
+            row = report(i, dma_blocks="2000/s")
+            row[key] = value
+            self.assertFalse(self.test.update(row))
+            self.assertIn(expected, self.test.status)
+        self.test.deadline = 0
+        self.assertTrue(self.test.expired())
+        self.assertTrue(self.test.summary().startswith("INCOMPLETE"))
+
+    def test_late_block(self):
+        for i in range(2, 8):
+            self.test.update(report(i, dma_blocks="2000/s", dma_late=1))
+        self.assertTrue(self.test.summary().startswith("REVIEW"))
 
 
 class DirectTests(unittest.TestCase):

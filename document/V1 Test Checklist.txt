@@ -15,6 +15,16 @@ After choosing 2 or 3, select a test
 1 = 5 minutes   2 = 30 seconds   3 = 30 minutes   4 = raw log   5 = format scan
 Ctrl+C stops a test. The raw viewer does not save a report.
 
+8 = Reset recovery (Windows USB only, main menu 2 then 8)
+[ ] Play music at low volume. Wait for the prompt, then press RESET once.
+    Leave USB plugged in and keep the same output selected. The tool reconnects
+    automatically. It checks for a drop in uptime and five consecutive intervals
+    of USB traffic, DMA activity and advancing non-silent PCM reference counts.
+    Record whether sound returned on its own. If silent, wait for the report
+    before changing the player or replugging. A counter PASS cannot verify sound.
+    The recovery window is 30 seconds after a confirmed reboot. Ctrl+C saves
+    a partial report. Main menu 8 opens the latest report.
+
 Audio block safety regression (Windows, USB logs)
 [ ] Run 1 at 24-bit / 96 kHz, Direct off. Use a low listening level.
     Start with all DSP enabled. Alternate Flat and Bass Boost repeatedly,

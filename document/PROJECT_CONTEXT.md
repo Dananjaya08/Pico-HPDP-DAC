@@ -125,4 +125,10 @@ The revised firmware interpolates small single-band adjustments while retaining 
 
 The host regression in `firmware/tests/peq_rates.c` uses a 40 Hz sine at 10% full scale and alternates 500 Hz at -12 dB and 30 Hz at +12 dB every 8 ms. Peak before limiting dropped from 1.1662 to 0.1877 full scale. This synthetic test does not measure DMA deadlines or analog output.
 
-Windows retest on 2026-12-24 at 01:55 passed all 300 seconds at 24-bit / 96 kHz. The tool recorded 5,950 DSP configuration swaps, zero late reloads, zero audio errors and no USB gaps over 2 ms. Peak IRQ duration rose from 388 to 443 microseconds against a 500 microsecond budget. The listener reported no distortion or freezes. Reset recovery remains untested on this revision.
+Windows retest on 2026-12-24 at 01:55 passed all 300 seconds at 24-bit / 96 kHz. The tool recorded 5,950 DSP configuration swaps, zero late reloads, zero audio errors and no USB gaps over 2 ms. Peak IRQ duration rose from 388 to 443 microseconds against a 500 microsecond budget. The listener reported no distortion or freezes.
+
+### Windows reset recovery
+
+On 2026-12-24 at 20:58, one hardware RESET during 24-bit / 96 kHz playback with DSP active passed the Windows USB recovery test. COM14 reconnected automatically and board uptime restarted. USB audio, DMA and non-silent PCM reference counters advanced for five consecutive intervals. The listener confirmed that music resumed without touching the player, changing output or unplugging USB. The earlier intermittent silent startup was not reproduced in this run.
+
+Run the test from the launcher with Windows / USB (2), then Reset recovery (8).

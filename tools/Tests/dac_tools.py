@@ -301,11 +301,97 @@ class FormatSweep:
         return "\n".join(lines)
 
 
+class ResetCheck:
+    """Follow a Windows USB reset using independent boot and audio evidence."""
+    def __init__(self):
+        self.last = self.armed = self.deadline = None
+        self.rebooted = False
+        self.clean = 0
+        self.reason = ""
+        self.status = "Waiting for playback"
+        self.issues = set()
+
+    def expired(self):
+        if self.deadline is None or time.monotonic() < self.deadline:
+            return False
+        self.reason = ("No confirmed reboot. " if not self.rebooted else "Recovery timed out. ") + self.status
+        return True
+
+    def disconnected(self):
+        self.clean = 0
+        self.last = None
+        self.status = "Waiting for the USB console to return"
+
+    def update(self, row):
+        prev, self.last = self.last, row
+        uptime = row["uptime_ms"]
+        if self.armed is not None and not self.rebooted:
+            # A reopened COM port alone is not a reboot.
+            if uptime >= self.armed:
+                self.armed = uptime
+                self.status = "Waiting for board reset"
+                return False
+            self.rebooted = True
+            self.deadline = time.monotonic() + 30
+            self.clean = 0
+            prev = None
+            print("Board reboot confirmed. Keep the player running and listen for sound.")
+        elif self.rebooted and prev and uptime < prev["uptime_ms"]:
+            self.reason = "Another reset occurred during recovery"
+            return True
+
+        if self.rebooted:
+            if prev and row["iteration"] != prev["iteration"] + 1:
+                self.issues.add("missing reports")
+            for key in COUNTERS + ("dma_late",):
+                if row.get(key, 0):
+                    self.issues.add(key)
+            if row.get("direct") == 3 and (row.get("mismatch_l") or row.get("mismatch_r")):
+                self.issues.add("Direct PCM mismatch")
+            if row["usb_gaps_over_2ms"]:
+                self.issues.add("USB gaps")
+        if not row["usb_rx_bytes/s"]:
+            self.status = "No USB audio bytes. Check the Windows output and player."
+        elif not re.fullmatch(r"[1-9][0-9]*/s", str(row.get("dma_blocks", ""))):
+            self.status = "USB audio arriving but no DMA blocks reported"
+        elif row.get("state") != "RUN":
+            self.status = "USB audio arriving but firmware is waiting for buffer fill"
+        elif not prev or row["iteration"] != prev["iteration"] + 1 or (
+                row.get("direct_run") != prev.get("direct_run") or
+                row.get("checked", 0) <= prev.get("checked", 0)):
+            self.status = "Waiting for continuous PCM verification"
+        elif row.get("nonzero", 0) <= prev.get("nonzero", 0):
+            self.status = "DMA running but no new non-silent USB reference samples"
+        else:
+            self.clean += 1
+            self.status = "PCM advancing"
+            if self.rebooted:
+                return self.clean >= 5
+            if self.clean >= 2 and uptime >= 10000:
+                self.armed = uptime
+                self.deadline = time.monotonic() + 60
+                print("Press the board RESET button once now. Leave USB connected.")
+            return False
+        self.clean = 0
+        return False
+
+    def summary(self):
+        if self.reason or not self.rebooted or self.clean < 5:
+            return "INCOMPLETE | Reset recovery | " + (self.reason or self.status)
+        verdict = "REVIEW" if self.issues else "PASS"
+        notes = " | Check " + ", ".join(sorted(self.issues)) if self.issues else ""
+        return (f"{verdict} | Reset recovery | USB, DMA and PCM counters resumed for 5 intervals{notes}\n"
+                "Confirm audible output separately. Report any manual player or device changes.")
+
+
 def monitor(test, log, uart=None):
     import serial
     from serial.tools import list_ports
     previous = None
+    reset = isinstance(test, ResetCheck)
     while True:
+        if reset and test.expired():
+            return
         ports = [uart] if uart else [p.device for p in list_ports.comports() if (p.vid, p.pid) == DAC_ID]
         status = "Waiting for DAC..." if not ports else "Connect only one matching DAC."
         if len(ports) == 1:
@@ -319,15 +405,23 @@ def monitor(test, log, uart=None):
                     previous = None
                     # The DAC queues old boot reports while the console is closed.
                     fresh = time.monotonic() + 1.5
-                    if isinstance(test, FormatSweep):
+                    if reset:
+                        print(f"Connected to {port.port}", file=log)
+                        if test.armed is None:
+                            print("Play music at low volume. Wait for the RESET prompt.")
+                    elif isinstance(test, FormatSweep):
                         print("Start the eight WAV files in order. Ctrl+C ends the scan and saves partial coverage.")
                     elif test:
                         print("Waiting for fresh playback reports. Start music and keep the format fixed.")
                     for row in records(port, log):
+                        if reset and test.expired():
+                            return
                         if time.monotonic() < fresh:
                             continue
                         if test.update(row):
                             return
+                        if reset:
+                            print(f"{row['uptime_ms']//1000}s since boot | {test.status}")
                         if test.last and isinstance(test, Playback):
                             bits, rate = test.fmt
                             print(f"\r{test.elapsed:4}/{test.goal}s  {bits}-bit {rate} Hz  "
@@ -336,7 +430,10 @@ def monitor(test, log, uart=None):
                                   (f"Checked: {test.frames} frames   " if isinstance(test, DirectCheck) else ""),
                                   end="", flush=True)
             except (serial.SerialException, TimeoutError) as exc:
-                if test and test.last:
+                if reset:
+                    print(f"Console unavailable: {exc}", file=log)
+                    test.disconnected()
+                elif test and test.last:
                     test.reason = f"Connection lost: {exc}"
                     return
                 status = f"Port unavailable, retrying. {exc}"
@@ -356,7 +453,9 @@ def latest_report():
 
 def report_name(test, stamp, source, summary):
     result = summary.split()[0]
-    if isinstance(test, DirectCheck):
+    if isinstance(test, ResetCheck):
+        detail = "Reset recovery"
+    elif isinstance(test, DirectCheck):
         detail = {0: "DSP comparison", 3: "Direct Mode"}.get(test.mode, "PCM comparison") + (f" - {test.fmt[0]}bit {test.fmt[1]}Hz" if test.last else "")
     elif isinstance(test, FormatSweep):
         detail = "Direct format scan" if test.direct else "Format scan"
@@ -378,11 +477,13 @@ def adapter_port():
             return name
 
 
-def diagnostics(uart, raw, seconds, direct=False):
+def diagnostics(uart, raw, seconds, direct=False, reset=False):
     if raw:
         monitor(None, None, uart)
         return
-    if direct and seconds is None:
+    if reset:
+        test = ResetCheck()
+    elif direct and seconds is None:
         print("Lower host volume and enable Direct Mode before starting the playlist.")
         test = FormatSweep(bool(uart), direct=True)
     elif direct:
@@ -473,8 +574,14 @@ def menu():
                 if choice == "3" and not uart:
                     continue
                 print("\n  ANDROID / UART" if uart else "\n  WINDOWS / USB")
-                print("  1   Five minutes\n  2   30 seconds\n  3   30 minutes\n  4   Live raw logs\n  5   Eight-format playlist scan\n  6   PCM equality / DSP or Direct Mode (10 seconds)\n  7   Direct Mode / eight-format playlist\n  0   Back")
+                print("  1   Five minutes\n  2   30 seconds\n  3   30 minutes\n  4   Live raw logs\n  5   Eight-format playlist scan\n  6   PCM equality / DSP or Direct Mode (10 seconds)\n  7   Direct Mode / eight-format playlist")
+                if not uart:
+                    print("  8   Reset recovery (USB auto-reconnect)")
+                print("  0   Back")
                 mode = input("Select [1]: ").strip() or "1"
+                if mode == "8" and not uart:
+                    diagnostics(None, False, None, reset=True)
+                    continue
                 if mode not in ("1", "2", "3", "4", "5", "6", "7"):
                     continue
                 print("Ctrl+C stops monitoring.")
