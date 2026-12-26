@@ -869,6 +869,12 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[18] = presets_flags();
         out[19] = presets_revision();
         out[20] = direct_status();
+        out[21] = 1u; // Timing extension, latest completed report interval
+        hid_u32_put(&out[22], stats.irq_peak_us);
+        hid_u32_put(&out[26], stats.irq_sum_us);
+        hid_u32_put(&out[30], stats.irq_count);
+        hid_u32_put(&out[34], peq_clip_count());
+        hid_u32_put(&out[38], peq_config_swaps());
         return;
     }
     case 0x10u: /* GET_PRESET */

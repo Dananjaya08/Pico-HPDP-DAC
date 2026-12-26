@@ -16,6 +16,7 @@
 #include "oled.h"
 #include "oled_ui.h"
 #include "peq.h"
+#include "limiter.h"
 #include "direct.h"
 #include "presets.h"
 #include "system_monitor.h"
@@ -136,9 +137,8 @@ int main(void)
         }
         oled_flush_step();
         ui_us += time_us_32() - (uint32_t)now_us;
-        system_monitor_update();
-
-        if (now_us >= next_report_us) {
+        if (now_us >= next_report_us &&
+            system_monitor_report_ready(iteration + 1u, now_us - next_report_us >= 10000u)) {
             ++iteration;
             usb_device_logf("core0 timer=%u loops=%" PRIu32 " waits=%" PRIu32
                             " idle_us=%" PRIu32 " usb_us=%" PRIu32 " ui_us=%" PRIu32 "\r\n",
@@ -146,7 +146,7 @@ int main(void)
             loops = waits = idle_us = usb_us = ui_us = 0;
 
             usb_device_logf("iteration=%" PRIu32
-                   " fw=%s"
+                   " fw=%s perf_v=1"
                    " clk_sys=%" PRIu32 " Hz"
                    " clk_usb=%" PRIu32 " Hz"
                    " clk_peri=%" PRIu32 " Hz"
@@ -162,6 +162,21 @@ int main(void)
 
             usb_device_logf("uart_tx_drops=%" PRIu32 " preset_id=%u preset_flags=%u\r\n",
                             debug_uart_drops(), (unsigned)presets_active(), (unsigned)presets_flags());
+            const system_monitor_status_t perf = system_monitor_get_status();
+            unsigned bands = 0;
+            for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
+                peq_band_t band;
+                if (peq_get_band(i, &band) && band.enabled) ++bands;
+            }
+            usb_device_logf("perf=1 cpu0=%u cpu1=%u temp_centi=%d irq_window_us=%u irq_sum_us=%u irq_count=%u"
+                            " clips=%u eq=%u bands=%u bass_steps=%u crossfeed=%u width=%u balance=%u limiter=%u\r\n",
+                            (unsigned)perf.core0_load_percent, (unsigned)perf.core1_load_percent,
+                            (int)perf.temperature_centi_c, (unsigned)perf.irq_peak_us,
+                            (unsigned)perf.irq_sum_us, (unsigned)perf.irq_count,
+                            (unsigned)peq_clip_count(), (unsigned)peq_get_enabled(), bands,
+                            (unsigned)peq_get_bass_steps(), (unsigned)peq_get_crossfeed(),
+                            (unsigned)peq_get_width(), (unsigned)peq_get_balance(),
+                            (unsigned)limiter_get_enabled());
             const direct_stats_t check = direct_stats();
             usb_device_logf("direct=%u direct_run=%u dsp_compare=1 checked=%u nonzero=%u mismatch_l=%u mismatch_r=%u\r\n",
                             direct_status(), (unsigned)check.run, (unsigned)check.frames,

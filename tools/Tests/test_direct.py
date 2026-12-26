@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import io
 import unittest
-from dac_tools import AndroidCheck, DirectCheck, FormatSweep, ResetCheck, records, FIELDS
+from dac_tools import Playback, AndroidCheck, DirectCheck, FormatSweep, ResetCheck, records, FIELDS
 
 
 def report(i, bits=24, rate=96000, **fields):
@@ -12,6 +12,49 @@ def report(i, bits=24, rate=96000, **fields):
     row["usb_rx_bytes/s"] = rate * bits // 4
     row.update(fields)
     return row
+
+
+class PerformanceTests(unittest.TestCase):
+    def run_log(self, windows, uart=False, legacy=False):
+        test = Playback(len(windows)-1, uart)
+        data = []
+        for i, peak in enumerate(windows):
+            row = report(i, direct=0, max_irq_us=550, dma_late=0, dsp_config_swaps=max(i-1,0)*7)
+            rate = row.pop("i2s_rate")
+            row.pop("iteration")
+            data.append(f"iteration={i} " + " ".join(f"{k}={v}" for k,v in row.items()))
+            if not legacy:
+                data[-1] += " perf_v=1"
+            if peak is not None:
+                data.append(f"perf=1 cpu0=12 cpu1={50+i*10} temp_centi=-150 irq_window_us={peak} "
+                            f"irq_sum_us={peak*1000} irq_count=2000 clips={i*3} bands=10")
+            data.append(f"i2s_rate={rate}")
+        port = io.BytesIO(("\r\n".join(data)+"\r\n").encode())
+        port.in_waiting = 19
+        stream = records(port, io.StringIO())
+        for i in range(len(windows)):
+            self.assertEqual(test.update(next(stream)), i == len(windows)-1)
+        return test.summary()
+
+    def test_baseline_excluded(self):
+        for uart in (False, True):
+            result = self.run_log([550, 300, 400], uart)
+            self.assertTrue(result.startswith("PASS"))
+            for field in ("Core 1 avg/peak 65.0% / 70%", "mean 175.0 us", "peak 400 us",
+                          "100.0 us (20.0%)", "samples: 6", "-1.5", "3.5/s avg", "bands=10",
+                          "No swaps (n=1) | Core 1 avg 60.0%",
+                          "With swaps (n=1) | Core 1 avg 70.0%"):
+                self.assertIn(field, result)
+
+    def test_old_peak_does_not_hide_new_overrun(self):
+        self.assertTrue(self.run_log([550, 500]).startswith("REVIEW"))
+
+    def test_missing_and_legacy(self):
+        self.assertTrue(self.run_log([550, None, 300]).startswith("REVIEW"))
+        self.assertTrue(self.run_log([None, None]).startswith("REVIEW"))
+        old = self.run_log([None, None], legacy=True)
+        self.assertTrue(old.startswith("PASS"))
+        self.assertIn("unavailable", old)
 
 
 class AndroidTests(unittest.TestCase):

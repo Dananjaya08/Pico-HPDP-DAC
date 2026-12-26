@@ -219,7 +219,11 @@ Install Python and run `python -m pip install pyserial` once. Double-click [00 -
 2. Press Enter for five minutes, 2 for 30 seconds or 3 for 30 minutes. The timer starts when the DAC reports an active stream. A host can stream silence, so confirm you hear music.
 3. Read the summary or share the last four lines of the timestamped text file in `tools/Reports`. Each file includes the raw log. Ctrl+C ends a test early.
 
-**PASS** means no new monitored errors during that interval. **FAIL** flags new underruns, overruns, TX stalls or malformed packets. **REVIEW** flags USB gaps over 2 ms, dropped log data or a new IRQ peak reaching the DMA block budget. **INCOMPLETE** means the continuous test could not finish. The IRQ peak is cumulative since boot. Listening quality and DSP settings are outside the scope of this check.
+**PASS** means no new monitored errors during that interval. **FAIL** flags new underruns, overruns, TX stalls or malformed packets. **REVIEW** flags USB gaps over 2 ms, dropped log data or a new IRQ peak reaching the DMA block budget. **INCOMPLETE** means the continuous test could not finish. The boot IRQ peak is cumulative. Listening quality needs a separate check.
+
+On v1.2.0-dev builds reporting `perf=1`, USB and UART fixed-format tests use the same one-second load and temperature snapshots as HID. Leave the controller connected for live edits. No extra HID client is required. The first row sets a baseline. Each following row covers approximately one second. The report shows average and peak load readings, estimated chip temperature, mean and peak audio IRQ duration, remaining block time, PCM24 clamps and DSP update counts. The mean IRQ weights each block equally. Peak CPU is the highest one-second load reading. Missing timing windows or a measured IRQ reaching the budget trigger REVIEW. Clamps are diagnostic and do not change the transport verdict.
+
+For a 30-second comparison, keep the saved preset and track fixed at 24/96. Leave sliders alone for 15 seconds, then drag one gain slider for 15 seconds. Compare the **No swaps** and **With swaps** lines. Any DSP update counts as a swap. Settings are snapshots of requested values and can miss changes between reports. Older firmware still supports the original transport checks.
 
 Within a playback check, option 4 follows raw logs and reconnects after flashing. The same firmware mirrors logs to GP0 at 115200 8N1. GP1 stays free. No adapter is needed for USB playback.
 

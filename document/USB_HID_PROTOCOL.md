@@ -64,6 +64,20 @@ GET_STATUS byte 14 reports active USB sample depth (16 or 24) or zero when idle.
 
 GET_INFO returns EQ enabled at byte 4 and sample rate (uint32 little-endian) at bytes 5–8. GET_BAND returns band index at byte 4, frequency uint32 Hz at bytes 5–8, signed gain int16 centi-dB at bytes 9–10, Q uint16 milli-units at bytes 11–12, enabled at byte 13, and filter type at byte 14. GET_STATUS returns estimated Core 0 time outside interrupt sleep as a percentage at byte 4, Core 1 DSP/audio work percentage at byte 5, and signed chip temperature in centi-degrees Celsius at bytes 6–7. GET_STATUS bytes 8 through 11 contain applied rate in Hz (uint32 little endian). SET replies acknowledge acceptance. GET_BAND reads the control copy.
 
+### Performance telemetry in v1.2.0-dev
+
+GET_STATUS byte 21 equals 1 when the following unsigned little-endian fields are present. Earlier firmware returns zero. The report remains 64 bytes.
+
+| Bytes | Measurement |
+| --- | --- |
+| 22-25 | Peak audio DMA handler duration in microseconds for the most recently completed window |
+| 26-29 | Sum of measured handler durations in microseconds for that window |
+| 30-33 | Number of IRQs in the window. Zero means unavailable |
+| 34-37 | PCM24 clamped channel samples since boot |
+| 38-41 | DSP configuration swaps since boot |
+
+The firmware samples load and temperature at the one-second log cadence. Reading GET_STATUS does not reset counters. The last two counters wrap at 32 bits. The tester uses the USB CDC or UART mirror to avoid competing with WebHID. The serial `perf=1` line also reports configured EQ enable, enabled band count, bass in half-dB steps, crossfeed and width percentages, balance (100 centered) and limiter enable. Direct Mode bypasses those settings. The timing measurement ends before the IRQ statistics bookkeeping.
+
 ## Host media keys and controller selection
 
 If the first GET_INFO fails with `NotAllowedError: Failed to write the report` after an upgrade, press **Ctrl+F5** in the controller tab and reconnect. This resolved the reported Windows failure. Both HID interfaces share the same VID/PID and product name. An older controller can select the input-only interface. The original log did not identify the selected interface.

@@ -12,6 +12,9 @@ FIELDS = ("iteration", "uptime_ms", "pcm_bits", "usb_rx_bytes/s", "i2s_rate",
           "usb_gaps_over_2ms", "usb_gap_max_us", "max_irq_us", "feedback_ppm") + COUNTERS
 
 
+PERF_FIELDS = ("cpu0", "cpu1", "temp_centi", "irq_window_us", "irq_sum_us", "irq_count", "clips")
+
+
 def records(port, log):
     """Group each full iteration. Never splice fields across dropped reports."""
     row = {}
@@ -34,11 +37,16 @@ def records(port, log):
             print(line, file=log)
             if line.startswith("iteration="):
                 row = {}
-            if not line.startswith(("iteration=", "uart_tx_drops=", "cdc_rx_lines=", "direct=", "usb_rx_bytes/s=", "i2s_rate=")):
+            if not line.startswith(("iteration=", "perf=", "uart_tx_drops=", "cdc_rx_lines=", "direct=", "usb_rx_bytes/s=", "i2s_rate=")):
                 continue
             row.update(re.findall(r"([\w/]+)=([^\s]+)", line))
             if line.startswith("i2s_rate="):
                 try:
+                    if row.get("perf") == "1":
+                        try:
+                            row.update({k: int(row[k]) for k in PERF_FIELDS})
+                        except (ValueError, KeyError):
+                            row["perf"] = "invalid"
                     if "uart_tx_drops" in row:
                         row["uart_tx_drops"] = int(row["uart_tx_drops"])
                     for key in ("dma_late", "dsp_config_swaps", "direct", "direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"):
@@ -59,6 +67,7 @@ class Playback:
         self.counters = COUNTERS[:-1] + (self.drop_field,)
         self.counts = dict.fromkeys(self.counters, 0)
         self.reason = ""
+        self.samples = []
 
     def update(self, row):
         if self.drop_field not in row:
@@ -90,8 +99,53 @@ class Playback:
         if not running or fmt != self.fmt:
             self.reason = "Playback stopped or format changed"
             return True
+        # First row is a baseline. Its IRQ and load window precedes the test.
+        if row.get("perf") == "1" and row["irq_count"] > 0:
+            self.samples.append(row)
         self.elapsed = row["iteration"] - self.first["iteration"]
         return self.elapsed >= self.goal
+
+    def performance(self, budget):
+        rows = self.samples
+        if not rows:
+            if "perf_v" in self.first:
+                return "Missing valid timing windows. Check firmware and log drops."
+            return "Run telemetry unavailable. Use firmware with perf=1 for CPU and IRQ windows."
+        def avg_peak(key):
+            values = [r[key] for r in rows]
+            return f"{sum(values)/len(values):.1f}% / {max(values)}%"
+        peak = max(r["irq_window_us"] for r in rows)
+        mean = sum(r["irq_sum_us"] for r in rows) / sum(r["irq_count"] for r in rows)
+        temp = [r["temp_centi"]/100 for r in rows]
+        lines = [
+            f"Measured windows: {len(rows)}/{self.elapsed} | Core 0 avg/peak {avg_peak('cpu0')} | Core 1 avg/peak {avg_peak('cpu1')}",
+            f"Run IRQ mean {mean:.1f} us | peak {peak} us | headroom {budget-peak:.1f} us ({100*(1-peak/budget):.1f}%)",
+            f"Chip temperature (estimate): {min(temp):.1f} to {max(temp):.1f} C",
+        ]
+        if self.first.get("perf") == self.last.get("perf") == "1":
+            clips = (self.last["clips"] - self.first["clips"]) & 0xffffffff
+            lines.append(f"PCM24 clamped channel samples: {clips}")
+        if self.first.get("dsp_config_swaps") is not None and len(rows) == self.elapsed:
+            counts = [r.get("dsp_config_swaps") for r in [self.first, *rows]]
+            if None not in counts:
+                changes = [(b-a) & 0xffffffff for a, b in zip(counts, counts[1:])]
+                lines.append(f"DSP updates: {sum(changes)/len(rows):.1f}/s avg, {max(changes)}/s peak, {sum(bool(n) for n in changes)} active intervals")
+                for editing, label in ((False, "No swaps"), (True, "With swaps")):
+                    group = [r for r, n in zip(rows, changes) if bool(n) == editing]
+                    if group:
+                        load = sum(r["cpu1"] for r in group) / len(group)
+                        worst = max(r["irq_window_us"] for r in group)
+                        lines.append(f"{label} (n={len(group)}) | Core 1 avg {load:.1f}% | IRQ peak {worst} us")
+        settings = []
+        for key in ("preset_id", "direct", "eq", "bands", "preamp_tenths_db", "bass_steps",
+                    "crossfeed", "width", "balance", "limiter"):
+            values = {r.get(key) for r in [self.first, *rows]}
+            if values != {None}:
+                value = next(iter(values)) if len(values) == 1 else "varies"
+                settings.append(f"{key}={value}")
+        if settings:
+            lines.append("DSP snapshots " + " ".join(settings))
+        return "\n".join(lines)
 
     def summary(self):
         if self.last is None:
@@ -104,10 +158,12 @@ class Playback:
         budget = 48000000 / rate  # 48 stereo frames per DMA block
         peak = self.last["max_irq_us"]
         new_peak_over_budget = peak > self.first["max_irq_us"] and peak >= budget
+        run_over_budget = any(r["irq_window_us"] >= budget for r in self.samples)
+        partial = ("perf_v" in self.first or "perf" in self.first or "perf" in self.last or bool(self.samples)) and len(self.samples) != self.elapsed
         verdict = ("FAIL" if audio_errors else "INCOMPLETE" if self.reason or self.elapsed < self.goal
-                   else "REVIEW" if self.gaps or self.counts[self.drop_field] or new_peak_over_budget
+                   else "REVIEW" if self.gaps or self.counts[self.drop_field] or new_peak_over_budget or run_over_budget or partial
                    else "PASS")
-        timing = f"irq_peak_us={peak}  audio_headroom_us={budget-peak:.1f} (estimate)"
+        timing = f"irq_peak_us={peak}  audio_headroom_us={budget-peak:.1f} (boot estimate)"
         if "dma_late" in self.first:
             timing += f"  dma_late={late}"
         else:
@@ -119,7 +175,7 @@ class Playback:
             "New events: " + "  ".join(f"{k}={v}" for k, v in self.counts.items()),
             f"USB gaps >2 ms: {self.gaps} | longest gap: {self.peak_gap} us | max absolute feedback: {self.peak_feedback} ppm",
             f"IRQ peak since boot: {self.first['max_irq_us']} -> {peak} us | block budget: {budget:.1f} us",
-            timing, self.reason
+            timing, self.performance(budget), self.reason
         ]).rstrip()
 
 
@@ -145,7 +201,7 @@ class AndroidCheck(Playback):
 
     def summary(self):
         result = super().summary()
-        if self.last and self.last["max_irq_us"] >= 500 and result.startswith("PASS"):
+        if not self.samples and self.last and self.last["max_irq_us"] >= 500 and result.startswith("PASS"):
             result = "REVIEW" + result[4:] + "\nIRQ peak since boot reached the 500 us budget."
         return result + "\nConfirm phone lock and uninterrupted sound separately."
 
@@ -451,9 +507,11 @@ def monitor(test, log, uart=None):
                             print(f"{row['uptime_ms']//1000}s since boot | {test.status}")
                         if test.last and isinstance(test, Playback):
                             bits, rate = test.fmt
+                            perf = (f"C0 {row['cpu0']:3}% C1 {row['cpu1']:3}% IRQ {row['irq_window_us']:3}us "
+                                    if row.get("perf") == "1" and row["irq_count"] else "")
                             print(f"\r{test.elapsed:4}/{test.goal}s  {bits}-bit {rate} Hz  "
                                   f"{row['usb_rx_bytes/s']} B/s  Events: {sum(test.counts.values())}  "
-                                  f"USB gaps: {test.gaps}   " +
+                                  f"USB gaps: {test.gaps}   " + perf +
                                   (f"Checked: {test.frames} frames   " if isinstance(test, DirectCheck) else ""),
                                   end="", flush=True)
             except (serial.SerialException, TimeoutError) as exc:
