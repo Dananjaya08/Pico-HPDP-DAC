@@ -904,6 +904,9 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[3] = 0u;
         out[4] = limiter_get_enabled();
         hid_u16_put(&out[5], limiter_take_reduction_cdb());
+        out[7] = 1u; // PCM clamp counter supported
+        hid_u32_put(&out[8], peq_clip_count());
+        out[12] = (uint8_t)direct_status();
         return;
     case 0x09u: /* SET_BASS */
         if (peq_set_bass_steps(in[3])) out[3] = 0u;

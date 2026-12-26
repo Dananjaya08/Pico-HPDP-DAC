@@ -92,9 +92,20 @@ static void adjust_selected(int direction)
     dirty = true;
 }
 
-static bool editing;
-static bool lights_open, asleep, ok_pending;
-static uint64_t ok_start;
+#ifndef FW_GIT_SHA
+#define FW_GIT_SHA "unknown"
+#endif
+#ifndef FW_BUILD_TIME
+#define FW_BUILD_TIME "unknown"
+#endif
+
+typedef enum {
+    PRESETS, EQUALIZER, DIRECT, TRACKS, LIGHTS, INFO, MENU_COUNT,
+    HOME, MENU
+} screen_t;
+static screen_t screen, selection;
+static bool asleep;
+
 static uint8_t light_row, led_level, display_level;
 static const uint8_t led_duty[] = {0, 2, 20, 100};
 static const uint8_t contrast[] = {0x01, 0x15, 0x50, 0xCF};
@@ -106,9 +117,7 @@ uint8_t oled_ui_led_percent(void)
 
 static void handle_lights(uint8_t events)
 {
-    if (events & (1u << BTN_BACK)) {
-        lights_open = false;
-    } else if (events & (1u << BTN_UP)) {
+    if (events & (1u << BTN_UP)) {
         light_row = (light_row + 2u) % 3u;
     } else if (events & (1u << BTN_DOWN)) {
         light_row = (light_row + 1u) % 3u;
@@ -120,7 +129,7 @@ static void handle_lights(uint8_t events)
             if (oled_set_contrast(contrast[next])) display_level = next;
         } else if (oled_set_power(false)) {
             asleep = true;
-            lights_open = false;
+            screen = HOME;
         }
     }
     presets_set_lights(led_level, display_level);
@@ -138,62 +147,48 @@ static void draw_lights(void)
     oled_draw_text(2, 27, "OLED level", 1, light_row == 1);
     oled_draw_text(80, 27, screen_names[display_level], 1, false);
     oled_draw_text(2, 39, "Screen off", 1, light_row == 2);
-    oled_draw_text(2, 54, "OK CHANGE  BACK HOME", 1, false);
+    oled_draw_text(2, 54, "OK CHANGE  BACK MENU", 1, false);
 }
 static const char *notice;
 static uint64_t notice_until;
-static button_id_t media_button = BTN_COUNT;
+static button_id_t pending_media = BTN_COUNT;
 static uint64_t media_start;
-#define MEDIA_HOLD_US 800000u
 
-// Home only. Defer the volume tap until release so skipping never changes volume.
-static void handle_media_keys(uint64_t now_us, uint8_t events)
+static void media_key(uint64_t now, bool up, bool track)
 {
-    if (events) {
-        media_button = BTN_COUNT;
-        if (button_is_pressed(BTN_OK) || button_is_pressed(BTN_BACK)) return;
-        if (events == (1u << BTN_UP) && !button_is_pressed(BTN_DOWN))
-            media_button = BTN_UP;
-        else if (events == (1u << BTN_DOWN) && !button_is_pressed(BTN_UP))
-            media_button = BTN_DOWN;
-        media_start = now_us;
-        return;
-    }
-    if (media_button == BTN_COUNT) return;
-    const bool held = now_us - media_start >= MEDIA_HOLD_US;
-    if (!held && button_is_pressed(media_button)) return;
-
-    const bool up = media_button == BTN_UP;
-    media_button = BTN_COUNT;
-    const media_key_t key = held ? (up ? MEDIA_NEXT : MEDIA_PREVIOUS)
-                                 : (up ? MEDIA_VOLUME_UP : MEDIA_VOLUME_DOWN);
-    const char *label = held ? (up ? "NEXT TRACK" : "PREV TRACK")
-                             : (up ? "HOST VOL +" : "HOST VOL -");
+    const media_key_t key = track ? (up ? MEDIA_NEXT : MEDIA_PREVIOUS)
+                                  : (up ? MEDIA_VOLUME_UP : MEDIA_VOLUME_DOWN);
+    const char *label = track ? (up ? "NEXT TRACK" : "PREV TRACK")
+                              : (up ? "HOST VOL +" : "HOST VOL -");
     notice = usb_device_media_key(key) ? label : "USB BUSY";
-    notice_until = now_us + 750000u;
-    dirty = true;
+    notice_until = now + 750000u;
 }
 
-static void handle_button_events(uint8_t events)
+static void draw_menu(void)
 {
-    const bool up = (events & (1u << BTN_UP)) != 0;
-    const bool down = (events & (1u << BTN_DOWN)) != 0;
-    if (events & (1u << BTN_BACK)) {
-        if (editing) editing = false;
-        else peq_set_enabled(!peq_get_enabled());
-        notice = NULL;
-    } else if (events & (1u << BTN_OK)) {
-        edit_field = editing ? (edit_field_t)((edit_field + 1u) % EDIT_FIELD_COUNT)
-                             : EDIT_BAND;
-        peq_band_t band;
-        if (edit_field == EDIT_GAIN && peq_get_band(selected_band, &band) &&
-            band.type > PEQ_FILTER_HIGH_SHELF) edit_field = EDIT_Q;
-        editing = true;
-        notice = NULL;
-    } else if (editing && up != down) {
-        adjust_selected(up ? 1 : -1);
+    static const char *const names[MENU_COUNT] = {
+        "Presets", "Equalizer", "Direct mode", "Tracks", "Lights", "Info"
+    };
+    oled_draw_text(2, 0, "MENU", 1, false);
+    oled_draw_text(68, 0, "BACK HOME", 1, false);
+    oled_fill_rect(0, 8, 128, 1, true);
+    for (unsigned i = 0; i < MENU_COUNT; ++i) {
+        int y = 10 + 9 * i;
+        if (selection == i) oled_draw_text(2, y, ">", 1, false);
+        oled_draw_text(12, y, names[i], 1, selection == i);
     }
-    dirty = true;
+    oled_draw_text(96, 19, peq_get_enabled() ? "ON" : "OFF", 1, false);
+    oled_draw_text(96, 28, direct_status() & 1u ? "ON" : "OFF", 1, false);
+}
+
+static void draw_info(void)
+{
+    oled_draw_text(2, 1, "PICO HPDP DAC", 1, true);
+    oled_draw_text(2, 13, "FW v1.1.0", 1, false);
+    oled_draw_text(2, 23, "Git " FW_GIT_SHA, 1, false);
+    oled_draw_text(2, 33, FW_BUILD_TIME, 1, false);
+    oled_draw_text(2, 43, "RP2350+ 16MB  UAC2", 1, false);
+    oled_draw_text(2, 55, "BACK MENU", 1, false);
 }
 
 static void draw_preamp(int x, int y, bool highlight)
@@ -207,7 +202,7 @@ static void draw_preamp(int x, int y, bool highlight)
 
 static void draw_home(uint8_t bits, uint32_t rate)
 {
-    oled_draw_text(2, 1, bits ? "USB STREAM" : "USB IDLE", 1, false);
+    oled_draw_text(2, 1, bits ? "USB   OK MENU" : "IDLE  OK MENU", 1, false);
     if (bits) oled_draw_text(86, 1, bits == 16 ? "16 BIT" : "24 BIT", 1, true);
     oled_fill_rect(0, 11, 128, 1, true);
 
@@ -248,7 +243,7 @@ static void draw_balance(void)
     oled_fill_rect(62, 34, 1, 7, true);
     oled_fill_rect(60 + value / 2, 33, 5, 9, true);
     oled_draw_text(1, 44, "DOWN LEFT    UP RIGHT", 1, false);
-    oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
+    oled_draw_text(1, 55, "OK NEXT    BACK MENU", 1, false);
 }
 
 static void draw_editor(const peq_band_t *band)
@@ -273,13 +268,11 @@ static void draw_editor(const peq_band_t *band)
     oled_draw_text(72, 32, line, 1, edit_field == EDIT_Q);
     draw_preamp(1, 43, edit_field == EDIT_PREAMP);
     if (edit_field == EDIT_PREAMP) oled_draw_text(82, 43, "OK BAL", 1, false);
-    oled_draw_text(1, 55, "OK NEXT    BACK HOME", 1, false);
+    oled_draw_text(1, 55, "OK NEXT    BACK MENU", 1, false);
 }
 
-static bool browsing, back_pending, confirm;
-static uint64_t back_start;
+static bool confirm;
 static unsigned cursor;
-enum { DIRECT_ROW = PRESET_COUNT + USER_COUNT };
 static bool direct_target;
 static uint8_t menu_revision;
 
@@ -296,24 +289,13 @@ static void preset_keys(uint64_t now, uint8_t events)
     dirty = true;
     if (events & (1u << BTN_BACK)) {
         if (confirm) confirm=false;
-        else browsing=false;
+        else screen=MENU;
     } else if (!confirm && (events & ((1u << BTN_UP) | (1u << BTN_DOWN)))) {
-        const unsigned total = DIRECT_ROW + 1;
+        const unsigned total = PRESET_COUNT + USER_COUNT;
         const unsigned delta = events & (1u << BTN_DOWN) ? 1 : total-1;
         do { cursor=(cursor+delta)%total; }
         while (cursor<PRESET_COUNT && !*presets_name(cursor));
     } else if (events & (1u << BTN_OK)) {
-        if (cursor == DIRECT_ROW) {
-            if (!confirm) {
-                direct_target = !(direct_status() & 1u);
-                confirm = true;
-            } else {
-                direct_request(direct_target);
-                browsing = confirm = false;
-                notice = NULL;
-            }
-            return;
-        }
         if (menu_revision != presets_revision()) {
             menu_revision=presets_revision();
             confirm=false;
@@ -331,20 +313,13 @@ static void preset_keys(uint64_t now, uint8_t events)
         const bool ok=presets_action(save ? PRESET_SAVE : PRESET_LOAD,id,name);
         notice=ok ? (save ? "QUEUED" : "LOADED") : "FAILED";
         notice_until=now+900000;
-        browsing=confirm=false;
+        screen=HOME;
+        confirm=false;
     }
 }
 
 static void draw_browser(void)
 {
-    if (cursor == DIRECT_ROW) {
-        bool target = confirm ? direct_target : !(direct_status() & 1u);
-        oled_draw_text(1,1,"DIRECT MODE",1,true);
-        oled_draw_text(1,18,target ? "Bypass all DSP?" : "Restore DSP?",1,false);
-        oled_draw_text(1,34,confirm ? "Lower host volume!" : "UP/DOWN  Browse",1,false);
-        oled_draw_text(1,54,confirm ? "OK YES   BACK CANCEL" : "OK SELECT  BACK HOME",1,false);
-        return;
-    }
     const unsigned id = menu_id();
     const bool save = cursor>=PRESET_COUNT;
     char title[22];
@@ -355,19 +330,84 @@ static void draw_browser(void)
     const char *name=presets_name(id);
     oled_draw_text(3,19,*name?name:"[Empty slot]",1,false);
     oled_draw_text(1,35,confirm?(save?"Overwrite slot?":"Discard edits?"):"UP/DOWN  Browse",1,false);
-    oled_draw_text(1,54,confirm?"OK YES   BACK CANCEL":"OK SELECT  BACK HOME",1,false);
+    oled_draw_text(1,54,confirm?"OK YES   BACK CANCEL":"OK SELECT  BACK MENU",1,false);
+}
+
+static void navigate(uint64_t now, uint8_t events)
+{
+    // Defer volume until release. A hold sends one track key and consumes release.
+    if (!events && pending_media != BTN_COUNT) {
+        const bool held = now - media_start >= 800000u;
+        if (!held && button_is_pressed(pending_media)) return;
+        media_key(now, pending_media == BTN_UP, held);
+        pending_media = BTN_COUNT;
+        dirty = true;
+        return;
+    }
+    if (events) pending_media = BTN_COUNT;
+    // One debounced press per action. Ignore chords and overlapping presses.
+    if (!events || (events & (events - 1u))) return;
+    for (unsigned i = 0; i < BTN_COUNT; ++i)
+        if (!(events & (1u << i)) && button_is_pressed((button_id_t)i)) return;
+
+    const bool up = events == (1u << BTN_UP);
+    const bool down = events == (1u << BTN_DOWN);
+    const bool back = events == (1u << BTN_BACK);
+    dirty = true;
+    notice = NULL;
+    if (screen == HOME) {
+        if (up || down) {
+            pending_media = up ? BTN_UP : BTN_DOWN;
+            media_start = now;
+        } else if (back) peq_set_enabled(!peq_get_enabled());
+        else if (oled_is_present()) {
+            selection = PRESETS;
+            screen = MENU;
+        }
+    } else if (screen == PRESETS) {
+        preset_keys(now, events);
+    } else if (back) {
+        screen = screen == MENU ? HOME : MENU;
+    } else if (screen == MENU) {
+        if (up || down) {
+            selection = (screen_t)((selection + (up ? MENU_COUNT - 1 : 1)) % MENU_COUNT);
+        } else {
+            screen = selection;
+            if (screen == PRESETS) {
+                cursor = presets_active();
+                menu_revision = presets_revision();
+                confirm = false;
+            } else if (screen == EQUALIZER) edit_field = EDIT_BAND;
+            else if (screen == LIGHTS) light_row = 0;
+            else if (screen == DIRECT) direct_target = !(direct_status() & 1u);
+        }
+    } else if (screen == LIGHTS) {
+        handle_lights(events);
+    } else if (screen == EQUALIZER) {
+        if (up || down) adjust_selected(up ? 1 : -1);
+        else {
+            edit_field = (edit_field_t)((edit_field + 1u) % EDIT_FIELD_COUNT);
+            peq_band_t band;
+            if (edit_field == EDIT_GAIN && peq_get_band(selected_band, &band) &&
+                band.type > PEQ_FILTER_HIGH_SHELF) edit_field = EDIT_Q;
+        }
+    } else if (screen == DIRECT && !up && !down) {
+        direct_request(direct_target);
+        screen = HOME;
+    } else if (screen == TRACKS && (up || down)) {
+        media_key(now, up, true);
+    }
 }
 
 void oled_ui_init(void)
 {
-    media_button = BTN_COUNT;
-    lights_open = asleep = ok_pending = false;
-    browsing = back_pending = confirm = false;
+    screen = HOME;
+    pending_media = BTN_COUNT;
+    asleep = confirm = false;
     presets_lights(&led_level, &display_level);
     if (display_level != 3) oled_set_contrast(contrast[display_level]);
     selected_band = 0u;
     edit_field = EDIT_BAND;
-    editing = false;
     notice = NULL;
     dirty = true;
     last_render_us = 0u;
@@ -382,54 +422,9 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
         dirty = true;
         events = 0;
     }
-    if (!editing && !lights_open && !browsing) handle_media_keys(now_us, events);
-    if (!editing && !lights_open && !browsing && oled_is_present()) {
-        if (events & (1u << BTN_BACK)) {
-            back_pending=true;
-            back_start=now_us;
-            events &= (uint8_t)~(1u << BTN_BACK);
-        }
-        if (back_pending) {
-            if (events) back_pending=false;
-            else if (now_us-back_start>=800000u) {
-                browsing=dirty=true;
-                back_pending=ok_pending=confirm=false;
-                cursor=(direct_status() & 1u) ? DIRECT_ROW : presets_active();
-                menu_revision=presets_revision();
-            } else if (!button_is_pressed(BTN_BACK)) {
-                back_pending=false;
-                events=1u << BTN_BACK;
-            }
-        }
-    }
-    if (browsing) {
-        if (events) preset_keys(now_us,events);
-    } else if (lights_open) {
-        if (events) handle_lights(events);
-        if (asleep) return;
-    } else {
-        // An OK tap opens the editor. Holding it opens Lights.
-        if (!editing && oled_is_present() && (events & (1u << BTN_OK))) {
-            ok_start = now_us;
-            ok_pending = true;
-            events &= (uint8_t)~(1u << BTN_OK);
-        }
-        if (ok_pending) {
-            if (events) {
-                ok_pending = false;
-            } else if (now_us - ok_start >= 800000u) {
-                ok_pending = false;
-                lights_open = true;
-                light_row = 0;
-                notice = NULL;
-                dirty = true;
-            } else if (!button_is_pressed(BTN_OK)) {
-                ok_pending = false;
-                events = 1u << BTN_OK;
-            }
-        }
-        if (events) handle_button_events(events);
-    }
+    navigate(now_us, events);
+    if (asleep) return;
+    const bool editing = screen == EQUALIZER;
     if (!oled_is_present() || now_us - last_render_us < OLED_UI_MIN_INTERVAL_US) return;
     last_render_us = now_us;
     if (notice && now_us >= notice_until) {
@@ -469,8 +464,22 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     bits = usb_device_pcm_bits();
     rate = peq_get_sample_rate();
     oled_clear();
-    if (browsing) draw_browser();
-    else if (lights_open) draw_lights();
+    if (screen == MENU) draw_menu();
+    else if (screen == INFO) draw_info();
+    else if (screen == PRESETS) draw_browser();
+    else if (screen == LIGHTS) draw_lights();
+    else if (screen == DIRECT) {
+        oled_draw_text(1,1,"DIRECT MODE",1,true);
+        oled_draw_text(1,18,direct_target ? "Bypass all DSP?" : "Restore DSP?",1,false);
+        oled_draw_text(1,34,"Lower host volume!",1,false);
+        oled_draw_text(1,54,"OK YES   BACK CANCEL",1,false);
+    } else if (screen == TRACKS) {
+        oled_draw_text(1,1,"TRACKS",1,true);
+        oled_draw_text(1,14,"UP     Next",1,false);
+        oled_draw_text(1,24,"DOWN   Previous",1,false);
+        if (notice) oled_draw_text(1,38,notice,1,true);
+        oled_draw_text(1,54,"BACK MENU",1,false);
+    }
     else if (editing && edit_field == EDIT_BALANCE) draw_balance();
     else if (editing) draw_editor(&band);
     else draw_home(bits, rate);

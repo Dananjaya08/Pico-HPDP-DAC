@@ -6,6 +6,8 @@
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
+**Current source v1.1.0** | [OLED menu](#oled-and-buttons) | [Changes and tests](document/ROADMAP.md#v110---oled-menu-and-clip-indicator)
+
 **[v1.0.0 source release](document/V1_RELEASE.md)** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
 
 > [!WARNING]
@@ -20,7 +22,7 @@ The **high load dsp** preset shown here is a stress-test example. For a neutral 
 The colored curves show individual filters. The red line includes enabled EQ bands, preamp and bass boost before limiting. The stereo limiter is enabled in this example. Factory presets start with the limiter **enabled**. User slots remember the limiter setting.
 
 > [!IMPORTANT]
-> **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. The cause remains unresolved pending a test with a suitable load. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
+> **Use a line input or headphone amplifier.** The [PCM5102A datasheet](https://www.ti.com/lit/ds/symlink/pcm5102a.pdf) specifies a minimum load of 1 kΩ. Distortion was still audible with 20 Ω earphones connected directly during a high-gain test. With an external headphone amplifier, the listener reported clean playback even with extreme bass boost. The firmware also generates a startup test tone before the first USB stream. Start with the amplifier volume down.
 
 The prototype recalled its saved [preset](#preset-library) and brightness settings after a power cycle. The prototype passed five-minute 24-bit/96 kHz USB playback checks on Windows and a vivo V25e running Funtouch OS 14. Windows also passed a 30-second 24-bit/88.2 kHz check. See [test results and limits](document/ROADMAP.md#hardware-playback-results).
 
@@ -139,7 +141,7 @@ Start playback and check the OLED or **USB input** in the controller. These show
 **Lower the host volume before switching either way.** Direct Mode skips the preamp, all ten EQ bands, bass, crossfeed, width, balance and limiter. EQ bypass alone skips only the ten bands. Both routes keep transition fades. Host volume and any processing on the computer or phone still apply.
 
 - Web controller: refresh with Ctrl+F5, connect, select **Direct Mode** and confirm. The graph and controls preview DSP settings while Direct is on. Changes take effect when you return to DSP.
-- OLED: hold BACK for 0.8 seconds from home. Press UP through the LOAD entries until you reach **DIRECT MODE**, immediately above Flat. Press OK, lower volume, then press OK again. BACK cancels. With Direct on, holding BACK opens the same entry for restoring DSP.
+- On the OLED, press OK, select **Direct mode**, lower host volume and press OK to confirm. BACK cancels. Repeat to restore DSP.
 - The selected preset and DSP settings survive switching. Direct Mode itself is temporary and starts off on every boot.
 
 [Audio signal flow with both bypass paths](document/images/micin-signal-flow.svg)
@@ -155,7 +157,7 @@ This build adds eight protected starting points (Flat, Bass Boost, Vocal, Treble
 
 **Rename** preserves the stored sound. **Delete** on the active slot restores factory Flat. **Export live** downloads the current sound including edits as JSON. **Import JSON** applies a file to the live controls. Save to a user slot to keep it. If an import is interrupted, reload a known preset before listening.
 
-On the OLED, hold BACK for 0.8 seconds from home. UP and DOWN cycle through **LOAD** entries and then **SAVE** destinations. Empty slots appear only under SAVE. OK selects or confirms, BACK cancels. New slots get a Custom number and can be renamed in the app. The home screen shows the active name, `*` for edited sound, `...` for pending storage and `ERR` for storage errors.
+On the OLED, press OK and choose **Presets**. UP and DOWN cycle through **LOAD** entries and then **SAVE** destinations. Empty slots appear only under SAVE. OK selects or confirms, BACK cancels. New slots get a Custom number and can be renamed in the app. The home screen shows the active name, `*` for edited sound, `...` for pending storage and `ERR` for storage errors.
 
 The firmware reserves the final 64 KiB of the 16 MiB flash for preset storage. Do not use this region for other data. Back up important presets before changing firmware or erasing the board.
 
@@ -165,17 +167,21 @@ The firmware reserves the final 64 KiB of the 16 MiB flash for preset storage. D
 | --- | --- |
 | ![OLED streaming at 48 kHz with preamp at minus 8.8 dB](document/images/oled-home.jpg) | ![OLED editing a 24 Hz peaking filter with Q 1.00](document/images/oled-peq.jpg) |
 
-| Button | Home | PEQ editor |
-| --- | --- | --- |
-| UP / DOWN | Tap for volume up / down. Hold for next / previous track. | Adjust the highlighted value |
-| OK | Tap for PEQ or hold for Lights | Select the next field |
-| BACK | Tap for EQ bypass or hold for presets | Return home |
+**v1.1.0** adds a menu with Presets, Equalizer, Direct mode, Tracks, Lights and Info. The photos above show the earlier layout. On v1.0.0, hold BACK for presets and Direct, hold OK for Lights and hold UP or DOWN to change tracks.
 
-On the home screen, release UP or DOWN before 0.8 seconds for one host volume step. Hold UP for **NEXT TRACK** or DOWN for **PREV TRACK**. Holding sends a single media key without changing volume. The first press when the screen is off only wakes it. The host player decides how to handle previous, including whether to restart the current track. The OLED shows the requested action. **USB BUSY** means the key could not be sent. No controller app is required. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. OK cycles back to band selection. BACK goes home. The connected app picks up changes on its next status poll.
+| Button | Home | Menu | Equalizer |
+| --- | --- | --- | --- |
+| UP / DOWN | Tap for volume, hold for next / previous | Move selection | Adjust value |
+| OK | Open menu | Open selection | Next field |
+| BACK | Toggle PEQ bypass | Return home | Return to menu |
+
+**Check your firmware** with OK, UP, OK from home. The menu starts at Presets and wraps up to **Info**. It shows the firmware version, Git revision and UTC configuration time. A dirty suffix indicates local changes at configuration. A source archive without Git metadata shows unknown. Older builds log their revision as `fw=` in the live serial log.
+
+At home, release UP or DOWN before 0.8 seconds for one volume step. Hold UP for next or DOWN for previous. Each hold skips once without changing volume. In **Tracks**, a short press skips immediately. BACK returns to the menu. The first press when the screen is off only wakes it. The host player decides how to handle previous, including whether to restart the current track. The OLED shows the requested action. **USB BUSY** means the key could not be sent. No controller app is required. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. OK cycles back to band selection. BACK returns to the menu. The connected app picks up changes on its next status poll.
 
 ### Light controls
 
-Hold OK for 0.8 seconds on the home screen to open **Lights**. UP and DOWN select a row, OK changes it, and BACK returns home.
+Press OK from home and choose **Lights**. UP and DOWN select a row, OK changes it, and BACK returns to the menu.
 
 - **Board LED** cycles through Dim (2% PWM, default), Off, Full and Medium (20%). The GP25 indicator keeps its heartbeat when enabled.
 - **OLED level** cycles through Normal (default), Medium, Dim and Night.
@@ -194,6 +200,8 @@ Core 1 ramps gain over 128 streamed frames before the filters. EQ bypass and Fla
 ## Testing the limiter
 
 Flash the updated UF2 and press **Ctrl+F5** before connecting. Start at low playback volume. With the limiter on, try a bass-heavy track and raise bass boost in small steps. The gain reduction meter shows the largest attenuation in each 200 ms window. A quiet track can read 0 dB. Lower preamp gain if the meter stays high. Return boosts to zero and lower volume before comparing bypass. The graph shows the response before limiting.
+
+**PCM CLIP** flashes for two seconds when the connected controller observes new 24-bit clamps after the limiter and before the stream fade. Lower the preamp or enable the limiter. Direct Mode skips this conversion. The indicator requires v1.1.0 with clip telemetry. Source clipping, intersample peaks and analog overload are outside its scope.
 
 Both channels share the same attenuation. The ceiling is -1 dBFS with about 1 ms lookahead, a 26 ms hold before a 100 ms release time constant and no makeup gain. Bypass keeps the same delay. PEQ bypass leaves the limiter active. This limits digital sample peaks. Intersample peaks and clipping already present in the source can still occur.
 

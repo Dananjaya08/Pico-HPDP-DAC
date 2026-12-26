@@ -58,8 +58,8 @@ Audio block safety regression (Windows, USB logs)
 [ ] With Direct off, set -6 dB preamp and play stereo music. Run 6.
     Expect DSP PCM equality FAIL with differences on both channels.
     Keep the same settings for the Direct test, then restore the preamp.
-Lower volume before switching. Use the web toggle or hold BACK from home,
-press UP to DIRECT MODE just above Flat, then OK twice. Check for DIRECT.
+Lower volume before switching. Use the web toggle or OK > Direct mode > OK
+on v1.1.0. On v1.0.0 hold BACK, browse to DIRECT MODE and confirm.
 [ ] Windows USB to DMA, zero mismatches at 24/96
 Optional for V1: Android Direct verification and the eight-format Direct scan.
 [ ] Switch back, verify DSP settings and check for clicks in both directions.
@@ -72,8 +72,11 @@ Optional for V1: Android Direct verification and the eight-format Direct scan.
     A missing format can mean the player converted the audio.
 
 [ ] Media keys on Windows                    [ ] Media keys on Android
-    Tap UP/DOWN for one volume step. Hold for 0.8 seconds for next/previous.
-    No extra volume step on hold. Check menus and wake do not send keys.
+    On v1.0.0 tap for volume and hold for next/previous.
+    On v1.1.0 check OK > UP > OK shows Info and compare Git with fw=.
+    At home tap UP/DOWN for volume. Hold for 0.8 s for next/previous
+    without a volume change. Inside Tracks, tap UP/DOWN for next/previous.
+    Hold each key for two seconds. Expect one action. Wake sends no key.
 
 [ ] 30 minutes at 24/96 on Windows           [ ] 30 minutes at 24/96 on Android
     Enable all DSP. Loop the 24/96 repeat WAV or a gapless song.
@@ -84,6 +87,11 @@ Optional for V1: Android Direct verification and the eight-format Direct scan.
     Wait for Stored before power cycling. Record any stuck Pending state.
 [ ] Check disconnect/reconnect separately with a direct data cable.
 [ ] Check Windows sleep/resume and Android playback with screen locked.
-[ ] Listen for distortion through a suitable amplifier with the limiter on.
+[x] Limiter listening check through the Aeri Audio CMOY, 2026-12-27.
+[x] PCM CLIP appeared with limiting off and cleared with limiting on.
+    For a repeat test, turn down the amplifier, connect the controller and
+    keep Direct off. Use a loud passage and raise the preamp with limiting
+    off. Enable limiting, allow two seconds for the warning to clear,
+    check gain reduction and restore the original settings.
 
 Record the player, platform, firmware and any audible issues with the report.

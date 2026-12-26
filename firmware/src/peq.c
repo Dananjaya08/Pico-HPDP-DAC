@@ -327,8 +327,18 @@ static void prepare_transition(unsigned rate, bool updated)
     }
 }
 
+// Core 1 counts each channel sample clamped before the output fade.
+// Publish once per block so Core 0 can poll without per-sample atomics.
+static uint32_t clip_count;
+static atomic_uint published_clips;
+uint32_t peq_clip_count(void)
+{
+    return atomic_load_explicit(&published_clips, memory_order_relaxed);
+}
+
 bool peq_begin_block(void)
 {
+    atomic_store_explicit(&published_clips, clip_count, memory_order_relaxed);
     const bool updated = atomic_load_explicit(&ready, memory_order_acquire);
     const bool new_bands = updated && pending_bands;
     if (new_bands || reset_for_rate)
@@ -492,8 +502,10 @@ int32_t peq_to_pcm24(float value)
 {
     float scaled = value * PEQ_PCM_SCALE;
     if (scaled > (float)PEQ_PCM_MAX) {
+        ++clip_count;
         scaled = (float)PEQ_PCM_MAX;
     } else if (scaled < (float)PEQ_PCM_MIN) {
+        ++clip_count;
         scaled = (float)PEQ_PCM_MIN;
     }
     return (int32_t)scaled;

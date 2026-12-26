@@ -49,6 +49,8 @@ SET_BALANCE takes an unsigned position in byte 3. The range is 0 (left only) thr
 
 GET_INFO bytes 18 and 19 indicate limiter support and requested enable state. Older firmware leaves byte 18 zero. SET_LIMITER accepts byte 3 equal to 0 (bypass) or 1 (on). Other values return status 1. GET_LIMITER returns the requested switch in byte 4 and peak gain reduction as an unsigned little-endian hundredths of a dB in bytes 5–6. A read starts a new peak window at the DMA block boundary. The visible app polls every 200 ms independently of device telemetry. The meter is shared across readers.
 
+From v1.1.0, GET_LIMITER byte 7 equals 1 when bytes 8 through 11 contain the little-endian uint32 count of channel samples clamped to PCM24 since boot (wraps modulo 2^32). Core 1 publishes the previous block total at the next block boundary. Byte 12 carries Direct status. Direct bypasses conversion. Treat the first reading as a baseline and ignore these fields when byte 7 is zero.
+
 GET_STATUS byte 14 reports active USB sample depth (16 or 24) or zero when idle. Byte 15 is 1 when this field is supported. Older firmware returns zero in byte 15, and the controller displays --. The host selects bit depth through UAC2 AudioStreaming alternate settings, independently of HID commands.
 
 ## Reply packets

@@ -29,6 +29,7 @@ void peq_set_sample_rate(uint32_t sample_rate_hz);
 void peq_publish_core0(void);
 // Core 1 consumes a complete snapshot and returns its limiter switch.
 bool peq_begin_block(void);
+uint32_t peq_clip_count(void);
 uint32_t peq_config_swaps(void);
 uint32_t peq_get_sample_rate(void);
 

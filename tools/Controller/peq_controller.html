@@ -93,6 +93,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     <span class="spacer"></span>
     <label for="limitBar">Gain reduction</label>
     <progress id="limitBar" value="0" max="24" style="width:clamp(120px,18vw,260px);accent-color:#ffae56"></progress>
+    <output id="clipState" hidden style="color:#ff5757;font-weight:700" title="24-bit output clipped. Lower the preamp or enable the limiter.">PCM CLIP</output>
     <output id="limitValue" style="min-width:74px">—</output>
   </section>
   <section class="toolbar" aria-label="Device telemetry">
@@ -115,7 +116,8 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <li>With headphones and width at 100%, try 15% crossfeed on a track with instruments panned hard left or right. Compare with Crossfeed off.</li>
       <li>Balance lowers the opposite channel. L 50% halves the right channel amplitude. Center restores both channels. The EQ graph shows the signal before balance.</li>
       <li>For bass boost, start with a flat EQ, 100% width and -6 dB preamp. Try +3 dB and compare with Bass off. Watch the red curve and clipping warning.</li>
-      <li>The stereo limiter catches sample peaks after all effects. The meter shows the largest gain reduction since the last update. Lower the preamp if it stays high. Lower playback volume before bypassing.</li>
+      <li><b>PCM CLIP</b> lights for two seconds when the DAC clamps a processed sample. Reduce preamp gain or enable the limiter. The graph estimates risk independently.</li>
+    <li>The stereo limiter catches sample peaks after all effects. The meter shows the largest gain reduction since the last update. Lower the preamp if it stays high. Lower playback volume before bypassing.</li>
       <li>Changes are live. Disconnecting leaves them active until the DAC restarts.</li>
     </ol>
   </details>
@@ -280,7 +282,25 @@ function showReduction(db){
   limitBar.value=db??0;
   limitValue.textContent=db==null?"—":limitOn.checked?db.toFixed(1)+" dB":"Bypassed";
 }
+const clipState=document.querySelector("#clipState");
+let lastClips=null,clipTimer;
+function updateClips(report){
+  if(!report || report[7]!==1 || report[12]){
+    clearTimeout(clipTimer);
+    lastClips=null;
+    clipState.hidden=true;
+    return;
+  }
+  const count=getU32(report,8);
+  if(lastClips!==null && count!==lastClips){
+    clearTimeout(clipTimer);
+    clipState.hidden=false;
+    clipTimer=setTimeout(()=>{clipState.hidden=true},2000);
+  }
+  lastClips=count;
+}
 function configureLimiter(supported,on){
+  updateClips(null);
   clearInterval(limitTimer);
   ++limitRevision;
   limitOn.disabled=!supported;
@@ -296,6 +316,7 @@ async function readLimiter(){
     const a=await command(11);
     if(rev!==limitRevision)return;
     if(limitOn.checked!==!!a[4]){limitOn.checked=!!a[4];draw()}
+    updateClips(a);
     showReduction(getU16(a,5)/100);
   }catch(e){
     if(rev===limitRevision){showReduction(null);log("ERR ",e.message)}

@@ -53,6 +53,17 @@ int main(void)
     const unsigned rates[] = {44100, 48000, 88200, 96000};
     for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
         const unsigned rate = rates[r];
+        peq_init(rate);
+        peq_begin_block();
+        const uint32_t start = peq_clip_count();
+        assert(peq_to_pcm24(-1.0f) == -8388608);
+        assert(peq_to_pcm24(8388607.0f/8388608.0f) == 8388607);
+        peq_begin_block();
+        assert(peq_clip_count() == start);
+        assert(peq_to_pcm24(1.0f) == 8388607);
+        assert(peq_to_pcm24(-1.25f) == -8388608);
+        peq_begin_block();
+        assert(peq_clip_count() == start + 2);
         check_sustained_tone(rate, 20);
         check_sustained_tone(rate, 40);
         check_sustained_tone(rate, 100);
@@ -117,6 +128,8 @@ int main(void)
             assert(fabsf(l)<=0.891251f && fabsf(r)<=0.891251f);
             if(abs(peq_to_pcm24(l))>max_pcm)max_pcm=abs(peq_to_pcm24(l));
         }
+        peq_begin_block();
+        assert(peq_clip_count() == start + 2);
         assert(max_pcm>7400000);
         printf("%u Hz: delay %u, max PCM %d, linked gain and release passed\n",rate,n,max_pcm);
     }

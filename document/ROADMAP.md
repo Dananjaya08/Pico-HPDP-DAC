@@ -1,5 +1,17 @@
 # Development roadmap
 
+## v1.1.0 - OLED menu and clip indicator
+
+On 2026-12-27 the user accepted the OLED menu and confirmed the limiter and PCM CLIP warning worked during playback with the Aeri Audio CMOY and Kefine Loric. The warning appeared with the limiter disabled and cleared with it enabled. This listening check did not measure analog distortion. The tested development build used the v1.1.0-dev label.
+
+- Press OK at home to open the menu. UP then OK opens Info. Home volume taps and 0.8-second track holds remain available. Tracks also supports short presses.
+- The web controller polls the PCM24 clamp counter through the existing limiter report. A two-second warning indicates new clamped samples. The EQ graph still estimates risk. See the [HID layout](USB_HID_PROTOCOL.md).
+- Host tests cover navigation, wake, media keys, PCM endpoints and overflows, limiter behavior at four rates, and controller compatibility with older firmware.
+
+### Next milestone, v1.2
+
+Reduce Core 1 processing time at 96 kHz. Compare identical ten-band DSP settings and rapid edits against v1.1.0. Record peak IRQ time, late DMA reloads, audio errors and average load. The 48-frame budget is 500 microseconds. Keep 15 bands for V2 and configurable logging for v1.5.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
@@ -11,7 +23,7 @@ Direct Mode and audio block safety are on **main**. The firmware, controller and
 | Endurance | Android completed 30 minutes at 24/96. Two Windows runs ended on stream closures after 1,457 and 1,100 seconds with no new audio errors. | Windows endurance remains incomplete. Equivalent full-DSP load across runs is unconfirmed. |
 | Controls | Volume and track keys worked on both platforms. Sleep and resume worked without manual recovery. | Screen lock was tested only in the final second of the Android run. Extended locked playback remains unverified. |
 | Storage | Save during playback and power-cycle recall of preset, DSP and brightness passed by observation. | Log repeated writes at 96 kHz and check overwrite, rename and delete after reboot. |
-| Limiter | Earlier distortion occurred with low-impedance earphones connected directly to line out. | Repeat with a suitable amplifier before drawing conclusions. |
+| Analog playback | External amplifier listening check passed on 2026-12-27, including heavy bass boost. | Matched-level analog measurements remain optional. |
 
 ### V1 source release
 
@@ -37,9 +49,9 @@ The user observed about 13% Core 0 load and 10% Core 1 load in Direct Mode on th
 - Listen at low volume for clicks when switching, verify restored settings and check that reboot returns to DSP. Compare Core 1 load and normal DSP timing at 96 kHz. The reference words cost 32 KiB of additional ring storage.
 - Physical I2S and host mixer behavior are outside the software comparison.
 
-### V1 branding before release
+### Deferred branding
 
-Red Panda Acoustics is the manufacturer. **RP Acoustics Lab** is the companion app for the full product line. **Micin DAC** is the first product. Its name draws on Indonesian audio enthusiasts' comparison of DSP to seasoning.
+Keep Pico HPDP DAC in firmware and tools until the branding change is approved. Red Panda Acoustics is the proposed manufacturer. **RP Acoustics Lab** is the companion app for the full product line. **Micin DAC** is the first product. Its name draws on Indonesian audio enthusiasts' comparison of DSP to seasoning.
 
 | Identity | Agreed name |
 | --- | --- |
@@ -80,10 +92,11 @@ Red Panda Acoustics is the manufacturer. **RP Acoustics Lab** is the companion a
 
 ## PEQ and DSP work
 
-- On 2026-12-21 the user still heard distortion with the revised limiter and 20 Ω IEMs connected to the line output. Repeat with the PCM5102A feeding a headphone amplifier, compare the same track at matched listening levels and check USB and DMA counters. Keep this open until the source of distortion is isolated.
+- On 2026-12-21 the user still heard distortion with the revised limiter and 20 Ω IEMs connected to the line output.
+- On 2026-12-27 the listener reported a substantial improvement in overall sound quality with an external headphone amplifier and no audible distortion even under extreme bass boost. This suggests the earlier direct load contributed. The amplifier was an Aeri Audio CMOY. Track and playback level were not recorded. A controlled comparison would use the same track and preset at matched listening levels, with USB and DMA counters recorded.
 
 - The stereo-linked limiter runs after width and balance and before PCM24 conversion. The stream fade follows the delay. At 44.1, 48, 88.2 and 96 kHz the delay is 44, 48, 88 and 96 frames respectively, including in bypass. Two adjacent peak windows cover the delay. Peaks requiring the current gain reduction restart a 26 ms hold to prevent gain recovery between bass peaks. A linked gain ramp attacks within lookahead and returns toward unity with a 100 ms time constant. The final sample guard handles live re-enabling.
-- The +10 dB host stress test in `firmware/tests/limiter.c` measures residual RMS relative to the fitted sine after one second of settling. At 48 kHz the 40 Hz result dropped from 2.08482% to 0.00004% with the release hold. These digital results exclude the DAC and connected load. Retest music through a headphone amplifier.
+- The +10 dB host stress test in `firmware/tests/limiter.c` measures residual RMS relative to the fitted sine after one second of settling. At 48 kHz the 40 Hz result dropped from 2.08482% to 0.00004% with the release hold. These digital results exclude the DAC and connected load.
 - Host tests cover delay, linked gain, ceiling, release, meter windows, bypass and combined processing at all four rates. Check live sound, USB rate changes, Core 1 load, maximum IRQ time and underruns on the board before marking this stage verified.
 
 - Crossfeed passed the listening test and was committed as `57390bc`. The next branch, `feature/bass-enhancement`, adds a separate bass control after PEQ and before crossfeed and width. A fixed +6 dB low shelf at 120 Hz with Q 0.707 blends with the dry signal over 128 frames. Core 0 computes the mix for each half-dB target at startup. Core 1 skips the filter at zero. This stays independent of PEQ bypass and defaults to off.

@@ -77,7 +77,8 @@ add_executable(pico_dac_stage3a
     src/usb_device.c
 )
 
-target_compile_definitions(pico_dac_stage3a PRIVATE FW_GIT_SHA=\"${FW_GIT_SHA}\")
+string(TIMESTAMP FW_BUILD_TIME "%Y-%m-%d %H:%MZ" UTC)
+target_compile_definitions(pico_dac_stage3a PRIVATE FW_BUILD_TIME=\"${FW_BUILD_TIME}\" FW_GIT_SHA=\"${FW_GIT_SHA}\")
 
 target_link_libraries(pico_dac_stage3a
     hardware_flash
