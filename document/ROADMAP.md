@@ -29,7 +29,7 @@ Both peaks predate the timed windows. Different pre-test activity confounds the 
 
 The 02-56-23 Windows USB report passed 30 seconds on ce31ee5 at 24-bit/96 kHz, 150 MHz, preset ID 8, preamp -4 dB and Direct off. DSP swaps rose from 4 to 2,581 with activity in every one-second interval (2 to 128 swaps, mean 85.9 per second). The IRQ peak rose from 377 to 422 us in the first second and reached 425 us by second three. It stayed there through the end, leaving 75 us (15%) of the 500 us block budget at the observed peak.
 
-No new underruns, overruns, TX stalls, unexpected packets, late DMA reloads, CDC queue drops or USB gaps over 2 ms. Longest gap 1,052 us. This verifies the candidate under live edits for this run. A matched v1.1.0 stress run would be needed to quantify a speedup. Average Core 1 load and audible quality were not recorded.
+No new underruns, overruns, TX stalls, unexpected packets, late DMA reloads, CDC queue drops or USB gaps over 2 ms. Longest gap 1,052 us. This verifies the candidate under live edits for this run. A matched v1.1.0 stress run would be needed to quantify a speedup. The highest controller readings the user observed were 70% on Core 1 and 16% on Core 0. Each reading averages work over roughly two seconds. The separate 425 us IRQ peak used 85% of one block budget. Whole-run average loads and audible quality were not recorded.
 
 ## V1 checkpoint, 2026-12-24
 
