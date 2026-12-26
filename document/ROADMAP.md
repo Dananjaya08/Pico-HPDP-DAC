@@ -25,6 +25,12 @@ Both USB reports passed 300 seconds with zero new audio errors, late DMA reloads
 
 Both peaks predate the timed windows. Different pre-test activity confounds the 117 us difference. Neither run exercised live edits during the measurement. For a matched follow-up, reboot each build with the same saved preset, start the test before editing, then drag the same band gain repeatedly during the last minute. Record steady Core 1 load, verify nonzero swap deltas and compare late reloads and audio errors. Treat unchanged boot peaks as upper bounds.
 
+#### Live DSP edits at 96 kHz, 2026-12-27
+
+The 02-56-23 Windows USB report passed 30 seconds on ce31ee5 at 24-bit/96 kHz, 150 MHz, preset ID 8, preamp -4 dB and Direct off. DSP swaps rose from 4 to 2,581 with activity in every one-second interval (2 to 128 swaps, mean 85.9 per second). The IRQ peak rose from 377 to 422 us in the first second and reached 425 us by second three. It stayed there through the end, leaving 75 us (15%) of the 500 us block budget at the observed peak.
+
+No new underruns, overruns, TX stalls, unexpected packets, late DMA reloads, CDC queue drops or USB gaps over 2 ms. Longest gap 1,052 us. This verifies the candidate under live edits for this run. A matched v1.1.0 stress run would be needed to quantify a speedup. Average Core 1 load and audible quality were not recorded.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
