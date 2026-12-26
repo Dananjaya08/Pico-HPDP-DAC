@@ -1,6 +1,7 @@
 ﻿#ifndef PEQ_H_
 #define PEQ_H_
 
+#include "audio_ring.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -62,6 +63,8 @@ bool peq_get_band(uint8_t index, peq_band_t *band);
 bool peq_set_band(uint8_t index, const peq_band_t *band);
 
 // Keep headroom through DSP until the output limiter has run.
+typedef struct { float l, r; } peq_stereo_t;
+void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned n);
 void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right);
 int32_t peq_to_pcm24(float value);
 

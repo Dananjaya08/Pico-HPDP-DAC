@@ -55,16 +55,9 @@ void direct_advance(i2s_audio_fade_t *fade)
     i2s_audio_fade_advance(fade, !switching);
 }
 
-void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
+static inline void pack_output(const audio_frame_t *frame, uint32_t fade,
+                               uint32_t *dst, int32_t left, int32_t right)
 {
-    int32_t left = frame->left, right = frame->right;
-    if (!bypass) {
-        float l, r;
-        peq_process_float(left, right, &l, &r);
-        limiter_process(&l, &r);
-        left = peq_to_pcm24(l);
-        right = peq_to_pcm24(r);
-    }
     if (fade == I2S_AUDIO_FADE_MAX_Q15 && !switching) {
         uint32_t r = frame->usb_right, l = frame->usb_left;
         if (delay) {
@@ -87,6 +80,36 @@ void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
     }
     cursor = primed = 0;
     i2s_pack_frame(i2s_audio_scale_sample(left, fade), i2s_audio_scale_sample(right, fade), dst);
+}
+
+void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
+{
+    int32_t left = frame->left, right = frame->right;
+    if (!bypass) {
+        float l, r;
+        peq_process_float(left, right, &l, &r);
+        limiter_process(&l, &r);
+        left = peq_to_pcm24(l);
+        right = peq_to_pcm24(r);
+    }
+    pack_output(frame, fade, dst, left, right);
+}
+
+// Only called for a complete DMA block. Scratch lives outside the IRQ stack.
+void pack_stream_block(const audio_frame_t *frames, i2s_audio_fade_t *fade, uint32_t *dst)
+{
+    static peq_stereo_t audio[I2S_TONE_FRAMES_PER_DMA_BUFFER];
+    if (!bypass) peq_process_block(frames, audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+    for (unsigned i = 0; i < I2S_TONE_FRAMES_PER_DMA_BUFFER; ++i) {
+        direct_advance(fade);
+        int32_t l = frames[i].left, r = frames[i].right;
+        if (!bypass) {
+            limiter_process(&audio[i].l, &audio[i].r);
+            l = peq_to_pcm24(audio[i].l);
+            r = peq_to_pcm24(audio[i].r);
+        }
+        pack_output(&frames[i], fade->level_q15, dst + 2*i, l, r);
+    }
 }
 
 void direct_end_block(const volatile uint32_t *dma)

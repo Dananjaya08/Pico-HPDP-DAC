@@ -26,6 +26,8 @@ static void block(unsigned bytes, unsigned rate, bool exact, bool corrupt)
 {
     peq_publish_core0();
     direct_begin_block(&fade,rate);
+    audio_frame_t frames[N];
+    uint32_t expected[2*N];
     for (unsigned i=0;i<N;i++) {
         uint32_t l=sample(i), r=sample(N-i-1);
         uint8_t wire[6];
@@ -34,12 +36,15 @@ static void block(unsigned bytes, unsigned rate, bool exact, bool corrupt)
             wire[j]=(uint8_t)(l>>(shift+8*j));
             wire[j+bytes]=(uint8_t)(r>>(shift+8*j));
         }
-        audio_frame_t frame=pcm_decode_frame(wire,bytes);
-        direct_advance(&fade);
-        pack_stream_frame(&frame,fade.level_q15,dma+2*i);
-        if(exact) {
-            assert(dma[2*i]==((r>>shift)<<shift));
-            assert(dma[2*i+1]==((l>>shift)<<shift));
+        expected[2*i]=(r>>shift)<<shift;
+        expected[2*i+1]=(l>>shift)<<shift;
+        frames[i]=pcm_decode_frame(wire,bytes);
+    }
+    pack_stream_block(frames,&fade,dma);
+    if (exact) {
+        for (unsigned i=0;i<N;i++) {
+            assert(dma[2*i]==expected[2*i]);
+            assert(dma[2*i+1]==expected[2*i+1]);
         }
     }
     if(corrupt) { dma[1]^=256; dma[8]^=65536; }

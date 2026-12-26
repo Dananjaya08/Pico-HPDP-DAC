@@ -42,6 +42,14 @@ The 03-11-54 Windows USB test on f852694 passed at 24/96. Reprocessing iteration
 
 Core 0 averaged 14.3% and peaked at 17%. Core 1 averaged 70.4% and peaked at 71%. Mean IRQ duration was 354.0 us. There were 1,682 swaps, zero PCM24 clamps, zero late reloads, no audio errors and no USB gaps over 2 ms. Preset 8, Direct off, EQ on, ten bands enabled, -4 dB preamp, +6 dB bass, 30% crossfeed, 150% width, centered balance and limiter on. Enabled band count does not establish how many filters had non-unity coefficients. Profile steady-state processing for average load and transitions for peak latency.
 
+#### Block PEQ candidate
+
+For full 48-frame DMA buffers, each biquad processes the whole block before the next band. Unchanged bands reuse coefficients and delay state in registers. Ramps and fades retain per-sample updates. EQ bypass transitions, preamp ramps and partial buffers retain scalar processing. The input and float scratch arrays use 1,152 bytes of SRAM. Block size, 150 MHz clock, limiter lookahead, USB formats and I2S slot order are unchanged.
+
+The host regression in firmware/tests/peq_rates.c compares 384,000 stereo frames before limiting across all four rates. A separate host run compared 384,000 packed stereo frames against f852694 through edits, limiting, bypass and Direct switches with identical results. The Direct test exercises the block path across all eight formats. These checks do not measure RP2350 timing or physical output.
+
+Repeat the 30-second Windows 24/96 test at preset 8 with the same settings as above. Leave controls untouched for 15 seconds, then drag the same band gain for 15 seconds. Compare the two interval groups, clip count and DMA deadlines against f852694 before merging.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.

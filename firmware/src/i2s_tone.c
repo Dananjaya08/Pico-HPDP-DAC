@@ -269,23 +269,18 @@ static void dma_irq_handler(void)
                 stream_state = I2S_TONE_STATE_PREFILL;
                 i2s_audio_fade_reset(&stream_fade);
             } else {
-                for (uint32_t frame_index = 0;
-                     frame_index < I2S_TONE_FRAMES_PER_DMA_BUFFER;
-                     ++frame_index) {
-                    audio_frame_t frame;
-                    if (!audio_ring_pop_from_dma_irq(&frame)) {
-                        available_frames = frame_index;
-                        break;
+                static audio_frame_t frames[I2S_TONE_FRAMES_PER_DMA_BUFFER];
+                unsigned n = 0;
+                while (n < I2S_TONE_FRAMES_PER_DMA_BUFFER &&
+                       audio_ring_pop_from_dma_irq(&frames[n])) ++n;
+                if (n == I2S_TONE_FRAMES_PER_DMA_BUFFER) {
+                    pack_stream_block(frames, &stream_fade, dma_buffers[channel_index]);
+                } else {
+                    for (unsigned i = 0; i < n; ++i) {
+                        direct_advance(&stream_fade);
+                        pack_stream_frame(&frames[i], stream_fade.level_q15,
+                                          &dma_buffers[channel_index][i * 2u]);
                     }
-
-                    direct_advance(&stream_fade);
-                    uint32_t *const destination =
-                        &dma_buffers[channel_index][frame_index * 2u];
-                    pack_stream_frame(&frame, stream_fade.level_q15, destination);
-                }
-
-                if (available_frames <
-                    I2S_TONE_FRAMES_PER_DMA_BUFFER) {
                     ++underruns;
                     stream_state = I2S_TONE_STATE_PREFILL;
                     i2s_audio_fade_reset(&stream_fade);
