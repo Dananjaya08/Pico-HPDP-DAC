@@ -31,6 +31,17 @@ The 02-56-23 Windows USB report passed 30 seconds on ce31ee5 at 24-bit/96 kHz, 1
 
 No new underruns, overruns, TX stalls, unexpected packets, late DMA reloads, CDC queue drops or USB gaps over 2 ms. Longest gap 1,052 us. This verifies the candidate under live edits for this run. A matched v1.1.0 stress run would be needed to quantify a speedup. The highest controller readings the user observed were 70% on Core 1 and 16% on Core 0. Each reading averages work over roughly two seconds. The separate 425 us IRQ peak used 85% of one block budget. Whole-run average loads and audible quality were not recorded.
 
+#### Measured DSP baseline, 2026-12-27
+
+The 03-11-54 Windows USB test on f852694 passed at 24/96. Reprocessing iterations 89 (baseline) through 119 of the raw log recovered all 30 one-second windows. Restart the toolbox after updating its Python code. Firmware logs the new fields even when an older launcher omits them from the summary.
+
+| Phase | Seconds | Core 1 mean | IRQ peak | Margin against 500 us |
+| --- | ---: | ---: | ---: | ---: |
+| No swaps | 15 | 69.9% | 367 us | 133 us |
+| Live edits | 15 | 70.9% | 430 us | 70 us |
+
+Core 0 averaged 14.3% and peaked at 17%. Core 1 averaged 70.4% and peaked at 71%. Mean IRQ duration was 354.0 us. There were 1,682 swaps, zero PCM24 clamps, zero late reloads, no audio errors and no USB gaps over 2 ms. Preset 8, Direct off, EQ on, ten bands enabled, -4 dB preamp, +6 dB bass, 30% crossfeed, 150% width, centered balance and limiter on. Enabled band count does not establish how many filters had non-unity coefficients. Profile steady-state processing for average load and transitions for peak latency.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
