@@ -12,9 +12,18 @@ On 2026-12-27 the user accepted the OLED menu and confirmed the limiter and PCM 
 
 Reduce Core 1 processing time at 96 kHz. Compare identical ten-band DSP settings and rapid edits against v1.1.0. Record peak IRQ time, late DMA reloads, audio errors and average load. The 48-frame budget is 500 microseconds. Keep 15 bands for V2 and configurable logging for v1.5.
 
-The first v1.2.0-dev candidate moves the fade checks outside the ten-band loop during steady playback and single-band coefficient ramps. A host comparison against d848e7e produced identical float output for 384,000 stereo frames across the four rates with edits, bypass and preset-like changes. RP2350 timing still needs measurement.
+The first v1.2.0-dev candidate moves the fade checks outside the ten-band loop during steady playback and single-band coefficient ramps. A host comparison against d848e7e produced identical float output for 384,000 stereo frames across the four rates with edits, bypass and preset-like changes. The first hardware runs below establish steady playback stability. A matched timing comparison remains open.
 
-For a hardware comparison, run the five-minute Windows test at 24/96 once per build with the same track, volume and saved preset. Keep Direct off, all ten bands active and the other DSP settings fixed. Record the initial steady load, then drag one gain slider repeatedly during the last minute. Compare the reports and listen for glitches. Record the firmware revision from Info with each result.
+#### Windows 24-bit / 96 kHz, 2026-12-27
+
+Both USB reports passed 300 seconds with zero new audio errors, late DMA reloads, gaps over 2 ms or CDC queue drops. Both logged 150 MHz, preset ID 8, preset flags 0, preamp -4.0 dB and Direct off throughout the measured interval. The logs do not contain the full filter settings or average Core 1 load.
+
+| Report time | Revision | Peak since boot, start to end | DSP swaps, start to end | Longest USB gap |
+| --- | --- | --- | --- | --- |
+| 02-41-33 | d848e7e | 483 to 483 us | 417 to 417 | 1418 us |
+| 02-47-59 | ce31ee5 | 366 to 366 us | 2 to 2 | 1443 us |
+
+Both peaks predate the timed windows. Different pre-test activity confounds the 117 us difference. Neither run exercised live edits during the measurement. For a matched follow-up, reboot each build with the same saved preset, start the test before editing, then drag the same band gain repeatedly during the last minute. Record steady Core 1 load, verify nonzero swap deltas and compare late reloads and audio errors. Treat unchanged boot peaks as upper bounds.
 
 ## V1 checkpoint, 2026-12-24
 
