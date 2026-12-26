@@ -118,6 +118,13 @@ Keep Pico HPDP DAC in firmware and tools until the branding change is approved. 
 - Once Now Playing and Direct Mode work, revisit the four-button layout and OLED menus. Make Direct Mode visible and distinguish it from EQ bypass. Keep volume and track controls accessible during playback. Make it easy to reach presets, PEQ and Lights, then return to the song. Check that incoming track changes never interrupt an edit and that navigation still works without a companion app.
 - Evaluate 15-band PEQ with all DSP active at 96 kHz. Measure peak DMA processing time during live changes as well as average CPU load. Keep V1 at ten bands and plan migration for saved presets.
 
+## V2.1 proposal - editable DSP chain
+
+- Let users drag effects into a different order in the companion app, including stereo width before or after PEQ. Save the order and individual effect switches with each preset. Older presets should retain the original order.
+- Keep the preamp first and limiter last by default. Preserve Direct Mode as a bypass of the entire chain.
+- Have Core 0 validate the order and publish it to Core 1 at an audio block boundary. Test live changes for clicks, filter state transitions and 96 kHz timing. Use balance and crossfeed to verify order-dependent behavior. Identical left/right EQ and linear width can sound the same in either order.
+- Consider parallel wet/dry mixing separately after measuring the CPU and memory budget. Keep routing changes out of the v1.2 performance comparison.
+
 ## Low-priority backlog
 
 - Keep V1 on UAC2. Selectable UAC1 compatibility is outside the V1 and V2 plans. Revisit it if a specific playback device needs it. The DAC is playback-only and has no microphone input.
