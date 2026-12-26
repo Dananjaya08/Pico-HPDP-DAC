@@ -13,3 +13,4 @@
 *.elf
 *.hex
 *.bin
+/tools/Tests/.deps/

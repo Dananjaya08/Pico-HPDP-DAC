@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSP benchmark · Pico HPDP DAC</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e1219;color:#eff3fb;font:15px/1.5 "Segoe UI",system-ui,sans-serif;--mint:#70e3be;--sub:#a3b0c5;--edge:#2a3546}
+main,header{width:min(1140px,94%);margin:auto}header,.row,.actions,.badge{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}header{padding:20px 0;border-bottom:1px solid var(--edge)}
+strong{font-weight:600}header strong{letter-spacing:2px;font-size:14px}svg{color:var(--mint)}h1{font-size:clamp(27px,4vw,39px);letter-spacing:-1.4px;line-height:1.15;margin:6px 0 12px}h2{font-size:17px;margin:0}p{margin:4px 0;color:var(--sub)}.eyebrow,th,.metric span{font-size:11px;text-transform:uppercase;font-weight:600;letter-spacing:1.3px;color:var(--sub)}.eyebrow,.PASS,.RESTORED{color:var(--mint)}
+.panel,.metric{background:#171e29;border:1px solid var(--edge);border-radius:14px}.panel{padding:22px;margin:16px 0}.hero{margin-top:26px}.actions{gap:8px}
+button,select{cursor:pointer;color:inherit;border:1px solid #3c495e;border-radius:8px;padding:10px 15px;background:#202b3b;font:600 14px "Segoe UI",sans-serif}button:hover{border-color:var(--mint)}button:disabled,select:disabled{opacity:.43;cursor:default}.primary{background:var(--mint);color:#0e2923;border-color:transparent}.danger,.FAIL,.INCOMPLETE{color:#ff9999}#exit{background:transparent}.warn,.REVIEW{color:#ffcd85}label{display:flex;align-items:center;gap:9px;margin-top:18px;font-size:14px}input{accent-color:var(--mint);width:17px;height:17px;flex:none}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metric{padding:18px}.metric b{display:block;font-size:28px;font-weight:600;margin:3px 0 0;letter-spacing:-.7px}.metric small{color:var(--sub)}progress{display:block;width:100%;height:6px;border:0;background:#293546;border-radius:8px;overflow:hidden;margin-top:14px}progress::-webkit-progress-bar{background:#293546}progress::-webkit-progress-value{background:var(--mint)}#status{overflow-wrap:anywhere}#phase{font-size:17px;font-weight:600}
+.scroller{overflow:auto;margin-top:18px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}th{text-transform:none}th,td{padding:10px 9px;border-bottom:1px solid var(--edge)}td{font-size:14px}td:first-child,th:first-child{text-align:left}td:first-child{font-weight:500}td small{color:#8495af;margin-right:14px}tr.live{background:#203936;color:var(--mint)}tr:last-child td{border:0}.muted{color:var(--sub)}footer{margin:16px 0 36px;color:var(--sub);font-size:13px}#backup{margin-top:14px}.badge{gap:10px}#note{overflow-wrap:anywhere}button:focus-visible{outline:2px solid white}
+@media(max-width:780px){.metrics{grid-template-columns:1fr 1fr}.metric,.panel{padding:14px}header strong{font-size:12px}button,select{padding:10px}.metric b{font-size:23px}}
+</style></head>
+<body>
+<header><div class="badge"><svg width="36" height="28" viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M2 12v4m6-9v14m6-18v22m6-16v10m6-14v18m6-11v4"/></svg><strong>PICO HPDP DAC</strong></div>
+<div class="actions"><button id="reports">Open reports</button><button class="danger" id="exit">Exit tool</button></div></header>
+<main>
+<section class="panel hero">
+<div class="row"><div><div class="eyebrow">Development · Windows USB</div><h1>DSP benchmark</h1></div>
+<div class="actions"><select aria-label="Duration" id="mode"><option value="short">Quick · ~2 min</option><option value="full">Full · ~4 min</option></select>
+<button id="start" class="primary" disabled>Start test</button><button id="stop" disabled>Stop</button></div></div>
+<p>Disconnect the web controller and close other serial monitors. Play a continuous track at <strong>24-bit / 96 kHz</strong>. Leave the DAC controls alone during the test.</p>
+<label class="warn"><input id="safe" type="checkbox">My amplifier is muted or disconnected. Direct Mode can jump to full source volume.</label>
+<div id="backup" hidden><button id="recover">Restore backup</button> Reconnect the same DAC before restoring its saved live controls.</div>
+</section>
+<div class="metrics">
+<div class="metric"><span>Core 0</span><b id="c0">—</b><small>USB &amp; controls</small></div>
+<div class="metric"><span>Core 1</span><b id="c1">—</b><small>Audio &amp; DSP</small></div>
+<div class="metric"><span>IRQ peak</span><b id="irq">—</b><small>Latest 1 s · 500 µs budget</small></div>
+<div class="metric"><span>Temperature</span><b id="temp">—</b><small>Chip estimate</small></div>
+</div>
+<section class="panel">
+<div class="row"><div id="phase" role="status">Opening local session…</div><span class="muted" id="fw"></span></div>
+<progress id="progress" max="12" value="0" aria-label="Overall progress"></progress>
+<p id="status"></p>
+<div class="scroller"><table><thead><tr><th>Stage</th><th>Core 0</th><th>Core 1</th><th>Mean µs</th><th>Peak µs</th><th>Margin µs</th><th>Swaps</th><th>Clips</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="note"></p></section>
+<footer>? ?s compares mean IRQ time with the DSP baseline. CPU columns show average workload per stage. Margin uses the worst measured IRQ. Stop restores controls and keeps this page open. Exit tool restores controls and closes the local server.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let state=null,exiting=false,busy=false,offline=false;
+async function api(path,method="POST"){
+ const r=await fetch(path,{method,headers:{"X-Session":"__TOKEN__"}});
+ if(!r.ok)throw Error(r.status===409?"Test or recovery already pending.":"Local session unavailable.");
+ return r.json();
+}
+function controls(){
+ const locked=busy||exiting||offline||!state;
+ $("start").disabled=locked||state?.active||state?.backup||!$("safe").checked;
+ $("recover").disabled=locked||!$("safe").checked;
+ $("stop").disabled=locked||!state?.active;
+ $("mode").disabled=locked||state?.active;
+ $("safe").disabled=locked||state?.active;
+ $("reports").disabled=exiting||offline;
+ $("exit").disabled=exiting||offline;
+}
+function render(s){
+ state=s;offline=false;controls();
+ $("backup").hidden=!s.backup||s.active;
+ $("fw").textContent=s.fw?"Firmware "+s.fw:"12 stages";
+ let i=s.stage;
+ $("phase").textContent=s.active&&i>=0?(i+1)+" / 12   ·   "+s.stages[i]+"   "+s.elapsed+" / "+s.seconds[i]+" s":s.verdict||s.message;
+ $("phase").className=s.verdict;
+ $("status").textContent=[s.active&&i<0?"":s.verdict||s.active?s.message:"Settings are backed up locally before testing.",s.restored].filter(Boolean).join(" · ");
+ $("progress").value=s.results.length+(i===s.results.length?s.elapsed/s.seconds[i]:0);
+ const v=s.live;
+ for(const [id,val] of [["c0",v.cpu0+"%"],["c1",v.cpu1+"%"],["irq",v.irq_window_us+" µs"],["temp",(v.temp_centi/100).toFixed(1)+" °C"]])
+  $(id).textContent=v.perf?val:"—";
+ $("note").textContent=[...s.results.filter(x=>x.notes).map(x=>x.name+" · "+x.notes),s.report].filter(Boolean).join(" / ");
+ const body=$("rows");
+ s.stages.forEach((name,j)=>{
+  const tr=body.rows[j]||body.insertRow(),r=s.results[j],live=s.active&&j===i&&!r;
+  tr.className=live?"live":"";
+  const data=r?[r.cpu0+"%",r.cpu1+"%",r.mean,r.delta==null?"?":(r.delta>0?"+":"")+r.delta,r.peak,r.margin,r.swaps,r.clips,r.verdict]:[...Array(8).fill("—"),live?"Running":s.active||!s.verdict?"Waiting":"—"];
+  [String(j+1).padStart(2,"0")+"   "+name,...data].forEach((val,k)=>{
+   const cell=tr.cells[k]||tr.insertCell();cell.textContent=val;cell.className=k===9&&r?r.verdict:"";
+  });
+ });
+}
+async function refresh(){
+ if(exiting||busy)return;
+ try{const s=await api("/state","GET");if(!exiting&&!busy)render(s)}
+ catch(e){if(!exiting){offline=true;controls();$("phase").textContent="Local server unavailable"}}
+}
+async function action(name){
+ busy=true;controls();
+ try{await api("/"+name)}catch(e){$("status").textContent=e.message}
+ finally{busy=false;await refresh()}
+}
+$("safe").onchange=controls;
+$("start").onclick=()=>action($("mode").value);
+$("stop").onclick=()=>action("stop");
+$("recover").onclick=()=>action("recover");
+$("reports").onclick=()=>action("reports");
+$("exit").onclick=async()=>{
+ exiting=true;controls();$("phase").textContent="Closing · restoring settings…";
+ try{const s=await api("/exit");render(s);$("phase").textContent="Tool closed";
+ $("status").textContent=(s.restored?s.restored+" · ":"")+"You can close this tab."; $("backup").hidden=true;}
+ catch(e){$("phase").textContent="Check the toolbox console for shutdown status.";exiting=false;controls()}
+};
+refresh();setInterval(refresh,650);
+</script></body></html>

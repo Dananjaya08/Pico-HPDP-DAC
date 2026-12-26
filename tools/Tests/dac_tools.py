@@ -621,6 +621,7 @@ def menu():
   RUN A TEST
   2   Windows / USB playback and logs
   3   Android / UART playback and logs
+  10  DSP benchmark (local web app, Exit closes toolbox)
 
   FIND FILES
   4   All reports (USB and UART)
@@ -638,6 +639,10 @@ def menu():
         if choice == "0":
             return
         try:
+            if choice == "10":
+                from benchmark import serve
+                serve()
+                return
             if choice == "1":
                 controller = TOOLS / "Controller" / "peq_controller.py"
                 subprocess.Popen([sys.executable, str(controller)],

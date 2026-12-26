@@ -219,6 +219,26 @@ Install Python and run `python -m pip install pyserial` once. Double-click [00 -
 2. Press Enter for five minutes, 2 for 30 seconds or 3 for 30 minutes. The timer starts when the DAC reports an active stream. A host can stream silence, so confirm you hear music.
 3. Read the summary or share the last four lines of the timestamped text file in `tools/Reports`. Each file includes the raw log. Ctrl+C ends a test early.
 
+### Automatic DSP benchmark on Windows
+
+Open the root launcher and select **10**. The local web app owns the HID and COM connections in one Python process. It binds to a random loopback port. For a fresh checkout install the two Python dependencies once from the project root using the same Python as the launcher.
+
+```powershell
+python -m pip install --only-binary=:all: --target tools/Tests/.deps hidapi==0.16.0 pyserial==3.5
+```
+
+1. Use a single Pico HPDP DAC with performance telemetry (f852694 or newer, including 8255caf). Disconnect the PEQ controller and close other serial monitors. Wait for preset operations to finish.
+2. **Mute or disconnect the amplifier.** The test enters Direct Mode at source volume and changes filters automatically. Keep output muted through restoration. Play a continuous non-silent track at 24-bit/96 kHz on repeat. The app does not change Windows audio settings or start a player.
+3. Choose Quick (about two minutes) or Full (just over four). Confirm mute and press Start. Avoid using the buttons or another controller. The first two reports after setup allow the chain to settle and establish a baseline.
+4. Review the table or open `tools/Reports/Benchmarks`. Delta compares mean IRQ time with DSP baseline, in microseconds per 48-frame block. Repeat with the same track to compare builds. The limiter test measures enabled processing and does not guarantee gain reduction. DSP baseline bypasses EQ and limiter but retains their normal pipeline delay and diagnostics.
+5. Stop restores settings and keeps the page available. **Exit tool** stops the run, attempts restoration, releases both device handles and ends the launcher and server. Closing only the browser tab leaves the server running. Use the printed address to reopen it or Ctrl+C in its console. Separate controller sessions and your browser are independent.
+
+The tool snapshots live controls at HID precision, including fractional band centers and unsaved edits. It never sends save, load, rename or delete commands. If restoration fails or power is interrupted, keep the amplifier muted and use **Restore backup** with the same DAC. Boards share the development serial number. The recovery file is `tools/Reports/Benchmarks/pending-restore.json` and blocks new runs until resolved. Verify the original settings before listening.
+
+The stages cover Direct, DSP baseline, ten-band PEQ, bass, width, crossfeed, balance, limiter, full DSP, a gain sweep, filter changes and EQ bypass. The benchmark uses a temporary -12 dB DSP preamp and a fixed test curve. Each stage uses the playback checks below. Additional REVIEW flags cover clipping, insufficient or unexpected updates and silence. Direct sample mismatches fail the test. Raw logs include setup transitions. Timing at stage boundaries is approximate.
+
+### Playback test results
+
 **PASS** means no new monitored errors during that interval. **FAIL** flags new underruns, overruns, TX stalls or malformed packets. **REVIEW** flags USB gaps over 2 ms, dropped log data or a new IRQ peak reaching the DMA block budget. **INCOMPLETE** means the continuous test could not finish. The boot IRQ peak is cumulative. Listening quality needs a separate check.
 
 On v1.2.0-dev builds reporting `perf=1`, USB and UART fixed-format tests use the same one-second load and temperature snapshots as HID. Leave the controller connected for live edits. No extra HID client is required. The first row sets a baseline. Each following row covers approximately one second. The report shows average and peak load readings, estimated chip temperature, mean and peak audio IRQ duration, remaining block time, PCM24 clamps and DSP update counts. The mean IRQ weights each block equally. Peak CPU is the highest one-second load reading. Missing timing windows or a measured IRQ reaching the budget trigger REVIEW. Clamps are diagnostic and do not change the transport verdict.

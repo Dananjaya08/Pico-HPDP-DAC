@@ -63,6 +63,12 @@ The 03-33-10 USB test on 2026-12-27 passed on 8255caf at 24/96 for 30 seconds. T
 
 For intervals with at least 100 swaps, mean IRQ duration fell from 356.5 us (13 intervals) to 288.5 us (7 intervals). The 358 us boot peak predates the candidate test. The measured peak met the sub-400 us goal. Steady load remains 1.2 percentage points above 55%. The next check is audible continuity during PEQ edits, preset changes and Direct switching.
 
+#### Automated DSP benchmark
+
+Use [toolbox option 10](../README.md#automatic-dsp-benchmark-on-windows) with 8255caf or another build supporting performance telemetry. Compare the same 24/96 track across builds. The local Windows tool uses Raw HID to set temporary controls and USB serial to record 12 stages, including automatic edits. It saves a local recovery snapshot and verifies restoration. No extra firmware interface is needed.
+
+Both durations, cancellation and unplug recovery have simulated coverage. Chrome and launcher shutdown were checked locally. The first real DAC run is pending. Confirm that live settings return, including unsaved edits, and check the reports before drawing conclusions about effect costs.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
