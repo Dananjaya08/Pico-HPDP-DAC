@@ -48,7 +48,20 @@ For full 48-frame DMA buffers, each biquad processes the whole block before the 
 
 The host regression in firmware/tests/peq_rates.c compares 384,000 stereo frames before limiting across all four rates. A separate host run compared 384,000 packed stereo frames against f852694 through edits, limiting, bypass and Direct switches with identical results. The Direct test exercises the block path across all eight formats. These checks do not measure RP2350 timing or physical output.
 
-Repeat the 30-second Windows 24/96 test at preset 8 with the same settings as above. Leave controls untouched for 15 seconds, then drag the same band gain for 15 seconds. Compare the two interval groups, clip count and DMA deadlines against f852694 before merging.
+The 03-33-10 USB test on 2026-12-27 passed on 8255caf at 24/96 for 30 seconds. The firmware recorded 1,005 swaps, zero new audio errors, late DMA reloads, PCM clamps, CDC drops or USB gaps over 2 ms. Both logs show the same 150 MHz clock and reported DSP settings listed above. They do not capture individual filter values or identical slider movements.
+
+| Measurement | f852694 | 8255caf |
+| --- | ---: | ---: |
+| No swaps, intervals | 15 | 19 |
+| No swaps, Core 1 mean | 69.9% | 56.2% |
+| No swaps, peak IRQ | 367 us | 296 us |
+| With swaps, intervals | 15 | 11 |
+| With swaps, Core 1 mean | 70.9% | 57.1% |
+| With swaps, peak IRQ | 430 us | 330 us |
+| Run mean IRQ | 354.0 us | 284.6 us |
+| Run margin at peak | 70 us (14%) | 170 us (34%) |
+
+For intervals with at least 100 swaps, mean IRQ duration fell from 356.5 us (13 intervals) to 288.5 us (7 intervals). The 358 us boot peak predates the candidate test. The measured peak met the sub-400 us goal. Steady load remains 1.2 percentage points above 55%. The next check is audible continuity during PEQ edits, preset changes and Direct switching.
 
 ## V1 checkpoint, 2026-12-24
 
