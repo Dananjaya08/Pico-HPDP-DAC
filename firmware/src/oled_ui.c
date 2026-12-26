@@ -184,7 +184,7 @@ static void draw_menu(void)
 static void draw_info(void)
 {
     oled_draw_text(2, 1, "PICO HPDP DAC", 1, true);
-    oled_draw_text(2, 13, "FW v1.1.0", 1, false);
+    oled_draw_text(2, 13, "FW v1.2.0-dev", 1, false);
     oled_draw_text(2, 23, "Git " FW_GIT_SHA, 1, false);
     oled_draw_text(2, 33, FW_BUILD_TIME, 1, false);
     oled_draw_text(2, 43, "RP2350+ 16MB  UAC2", 1, false);

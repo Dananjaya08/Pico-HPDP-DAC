@@ -566,6 +566,21 @@ static inline void output_frame(float l, float r, float *left, float *right)
     *right = r;
 }
 
+static inline void process_band(unsigned i, float *left, float *right)
+{
+    const peq_coeff_t *const c = &effective_coeffs[i];
+    peq_state_t *const s = &states[i];
+    const float l = *left, r = *right;
+    float next = c->b0 * l + s->z1[0];
+    s->z1[0] = c->b1 * l - c->a1 * next + s->z2[0];
+    s->z2[0] = c->b2 * l - c->a2 * next;
+    *left = next;
+    next = c->b0 * r + s->z1[1];
+    s->z1[1] = c->b1 * r - c->a1 * next + s->z2[1];
+    s->z2[1] = c->b2 * r - c->a2 * next;
+    *right = next;
+}
+
 void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
 {
     if (left == NULL || right == NULL) {
@@ -606,36 +621,34 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
     }
     float output_left = left_normalized;
     float output_right = right_normalized;
-    for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
-        const uint32_t bit = 1u << i;
-        if (fading_bands & bit) {
-            const float step = 1.0f / PEQ_TRANSITION_FRAMES;
-            if (fading_out & bit) {
-                if (band_mix[i] > 0.0f) band_mix[i] -= step;
-                if (band_mix[i] == 0.0f) {
-                    effective_coeffs[i] = transition_target[i];
-                    states[i] = (peq_state_t){0};
-                    fading_out &= ~bit;
+    // Steady playback and single-band coefficient ramps need no wet/dry
+    // bookkeeping. Keep the same filter order and state in both paths.
+    if (!fading_bands) {
+        for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i)
+            process_band(i, &output_left, &output_right);
+    } else {
+        for (uint8_t i = 0u; i < PEQ_BAND_COUNT; ++i) {
+            const uint32_t bit = 1u << i;
+            if (fading_bands & bit) {
+                const float step = 1.0f / PEQ_TRANSITION_FRAMES;
+                if (fading_out & bit) {
+                    if (band_mix[i] > 0.0f) band_mix[i] -= step;
+                    if (band_mix[i] == 0.0f) {
+                        effective_coeffs[i] = transition_target[i];
+                        states[i] = (peq_state_t){0};
+                        fading_out &= ~bit;
+                    }
+                } else {
+                    band_mix[i] += step;
+                    if (band_mix[i] == 1.0f) fading_bands &= ~bit;
                 }
-            } else {
-                band_mix[i] += step;
-                if (band_mix[i] == 1.0f) fading_bands &= ~bit;
             }
-        }
-        const peq_coeff_t *const c = &effective_coeffs[i];
-        peq_state_t *const s = &states[i];
-        const float dry_l = output_left, dry_r = output_right;
-        float next = c->b0 * output_left + s->z1[0];
-        s->z1[0] = c->b1 * output_left - c->a1 * next + s->z2[0];
-        s->z2[0] = c->b2 * output_left - c->a2 * next;
-        output_left = next;
-        next = c->b0 * output_right + s->z1[1];
-        s->z1[1] = c->b1 * output_right - c->a1 * next + s->z2[1];
-        s->z2[1] = c->b2 * output_right - c->a2 * next;
-        output_right = next;
-        if (fading_bands & (1u << i)) {
-            output_left = dry_l + band_mix[i] * (output_left - dry_l);
-            output_right = dry_r + band_mix[i] * (output_right - dry_r);
+            const float dry_l = output_left, dry_r = output_right;
+            process_band(i, &output_left, &output_right);
+            if (fading_bands & (1u << i)) {
+                output_left = dry_l + band_mix[i] * (output_left - dry_l);
+                output_right = dry_r + band_mix[i] * (output_right - dry_r);
+            }
         }
     }
     output_frame(left_normalized + eq_wet_mix * (output_left - left_normalized),

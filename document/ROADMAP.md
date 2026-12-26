@@ -12,6 +12,10 @@ On 2026-12-27 the user accepted the OLED menu and confirmed the limiter and PCM 
 
 Reduce Core 1 processing time at 96 kHz. Compare identical ten-band DSP settings and rapid edits against v1.1.0. Record peak IRQ time, late DMA reloads, audio errors and average load. The 48-frame budget is 500 microseconds. Keep 15 bands for V2 and configurable logging for v1.5.
 
+The first v1.2.0-dev candidate moves the fade checks outside the ten-band loop during steady playback and single-band coefficient ramps. A host comparison against d848e7e produced identical float output for 384,000 stereo frames across the four rates with edits, bypass and preset-like changes. RP2350 timing still needs measurement.
+
+For a hardware comparison, run the five-minute Windows test at 24/96 once per build with the same track, volume and saved preset. Keep Direct off, all ten bands active and the other DSP settings fixed. Record the initial steady load, then drag one gain slider repeatedly during the last minute. Compare the reports and listen for glitches. Record the firmware revision from Info with each result.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
