@@ -90,14 +90,30 @@ Gain, filter and bypass stages recorded 1,925, 482 and 58 swaps. Two excluded se
 
 #### Block processing candidates
 
-Benchmark in order against the 8255caf run above, using the same looping 24/96 track with the amplifier muted or disconnected. Keep setup-window peaks separate from measured stages. Check live settings restoration after each run.
+Windows USB at 24-bit / 96 kHz. The original and C runs used Full (225 measured seconds), with Short (90 seconds) for A and B. Setup peaks cover the two excluded windows per stage. Each interrupt has a 500 us budget at 96 kHz.
 
 | Build | Change | Hardware status |
 | --- | --- | --- |
-| A ? 379dba1 | Skip settled identity bands and neutral spatial effects. Keep the limiter delay and detector running at unity gain. | Pending |
-| B ? c42daca | Build A plus block processing during preamp and EQ bypass ramps. Preserve the dry-frame filter reset. | Pending |
+| A - 379dba1 | Skip settled identity bands and neutral spatial effects. Keep the limiter delay and detector running at unity gain. | Short PASS |
+| B - c42daca | Build A plus block processing during preamp and EQ bypass ramps. Preserve the dry-frame filter reset. | Short PASS |
+| C - 96132d3 | Build B plus batched PCM conversion, independent USB reference capture and simultaneous filter fades. | Full REVIEW three times |
 
-Both passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
+| Run | Core 1 baseline | Core 1 ten-band PEQ | Core 1 full DSP | Measured IRQ peak | Setup IRQ peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8255caf | 29.2% | 49.0% | 56.3% | 371 us | 427 us |
+| A | 17.7% | 44.2% | 51.2% | 330 us | 412 us |
+| B | 17.2% | 44.5% | 51.5% | 306 us | 413 us |
+| C run 1 | 11.2% | 37.2% | 44.4% | 268 us | 254 us |
+| C run 2 | 11.5% | 37.3% | 44.4% | 266 us | 257 us |
+| C long track | 11.4% | 37.3% | 44.4% | 268 us | 262 us |
+
+Each benchmark restored the original controls. The first two Full C runs (02-44-36-678910 and 02-49-54-512699) ended in REVIEW. In each run the host closed and reopened the 24/96 interface five times during filter edits, roughly 214 and 210 seconds into measurement respectively. The verification run changed from 4 to 5 and from 8 to 9. Both runs averaged 44.4% on Core 1 during full DSP and restored the original settings. The trigger is unconfirmed. The tool now flags restarts separately from silence.
+
+The long-track repeat (02-57-07-642665) passed filter edits with 481 swaps. Balance and EQ bypass each saw two USB close/open pairs and a verification restart. These also require REVIEW. The last two interruptions were 131 seconds apart. A fixed five-minute periodic fault is unconfirmed. All 12 stages passed individually across C runs, but no single C run passed uninterrupted.
+
+C showed no underruns, overruns, TX stalls, unexpected packets, late DMA reloads, reported USB gaps over 2 ms or PCM clamps in the measured stages. The largest interrupt including setup left 232 us. These counters do not cover time when the host closes the stream. Keep C on the development branch pending a continuous Full pass. Next isolate host stream changes using a single continuous 24/96 source, then check audible transitions separately.
+
+All three passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
 
 ## V1 checkpoint, 2026-12-24
 
