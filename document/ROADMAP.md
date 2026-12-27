@@ -121,7 +121,7 @@ The input-swap branch starts at the benchmark candidate. Test an asymmetric ster
 
 #### Remote BOOTSEL and future firmware updates
 
-Implemented on the remote BOOTSEL branch. The controller requests the ROM UF2 drive via [Raw HID](USB_HID_PROTOCOL.md#remote-bootsel) after confirmation. Copy the UF2 manually. PICOBOOT-only entry is available to programming tools. Hardware checks pending for both modes, Windows drive enumeration, disconnect and reconnect, and physical recovery.
+Implemented on the remote BOOTSEL branch. The controller requests the ROM UF2 drive via [Raw HID](USB_HID_PROTOCOL.md#remote-bootsel) after confirmation. Copy the UF2 manually. PICOBOOT-only entry is available to programming tools. The user confirmed that the web controller successfully entered BOOTSEL on hardware with firmware `5745a49` (2026-12-28). This covers the normal drive mode. PICOBOOT-only entry, flashing and reconnection, and physical recovery remain separate checks.
 
 Future discussion and implementation:
 
