@@ -19,6 +19,7 @@ typedef enum {
     EDIT_ENABLE,
     EDIT_PREAMP,
     EDIT_BALANCE,
+    EDIT_SWAP,
     EDIT_FIELD_COUNT
 } edit_field_t;
 
@@ -75,6 +76,10 @@ static void adjust_selected(int direction)
         if (band.q < 0.3f) band.q = 0.3f;
         if (band.q > 10.0f) band.q = 10.0f;
         break;
+    case EDIT_SWAP:
+        peq_set_swap(direction > 0);
+        dirty = true;
+        return;
     case EDIT_BALANCE:
         if (peq_set_balance(peq_get_balance() + direction)) dirty = true;
         return;
@@ -243,7 +248,16 @@ static void draw_balance(void)
     oled_fill_rect(62, 34, 1, 7, true);
     oled_fill_rect(60 + value / 2, 33, 5, 9, true);
     oled_draw_text(1, 44, "DOWN LEFT    UP RIGHT", 1, false);
-    oled_draw_text(1, 55, "OK NEXT    BACK MENU", 1, false);
+    oled_draw_text(1, 55, "OK SWAP    BACK MENU", 1, false);
+}
+
+static void draw_swap(void)
+{
+    oled_draw_text(1, 1, "INPUT CHANNELS", 1, false);
+    oled_draw_text(10, 15, peq_get_swap() ? "SWAPPED" : "NORMAL", 2, false);
+    oled_draw_text(1, 35, direct_status() ? "BYPASSED IN DIRECT" : "RESETS ON REBOOT", 1, false);
+    oled_draw_text(1, 45, "DOWN NORMAL  UP SWAP", 1, false);
+    oled_draw_text(1, 55, "OK BAND    BACK MENU", 1, false);
 }
 
 static void draw_editor(const peq_band_t *band)
@@ -441,6 +455,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     static int16_t pre;
     static bool enabled;
     static uint8_t bits, balance, flags, revision;
+    static bool swapped;
     const uint8_t current_flags=presets_flags();
     if (flags!=current_flags || revision!=presets_revision()) dirty=true;
     flags=current_flags;
@@ -449,7 +464,8 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     static peq_band_t previous;
     peq_band_t band;
     if (!peq_get_band(selected_band, &band)) return;
-    if ((editing && edit_field == EDIT_BALANCE && balance != peq_get_balance()) ||
+    if ((editing && edit_field == EDIT_SWAP && swapped != peq_get_swap()) ||
+        (editing && edit_field == EDIT_BALANCE && balance != peq_get_balance()) ||
         pre != peq_get_preamp() || enabled != peq_get_enabled() ||
         bits != usb_device_pcm_bits() || rate != peq_get_sample_rate() ||
         (editing && (previous.type != band.type || previous.enabled != band.enabled ||
@@ -459,6 +475,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
 
     previous = band;
     balance = peq_get_balance();
+    swapped = peq_get_swap();
     pre = peq_get_preamp();
     enabled = peq_get_enabled();
     bits = usb_device_pcm_bits();
@@ -481,6 +498,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
         oled_draw_text(1,54,"BACK MENU",1,false);
     }
     else if (editing && edit_field == EDIT_BALANCE) draw_balance();
+    else if (editing && edit_field == EDIT_SWAP) draw_swap();
     else if (editing) draw_editor(&band);
     else draw_home(bits, rate);
     dirty = false;

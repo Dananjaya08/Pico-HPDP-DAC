@@ -88,6 +88,11 @@ int main(void){
     assert(peq_get_balance()==99 && !volume);
     TAP(BTN_UP);
     assert(peq_get_balance()==100 && !volume);
+    TAP(BTN_OK);
+    TAP(BTN_UP);
+    assert(peq_get_swap() && !volume);
+    TAP(BTN_DOWN);
+    assert(!peq_get_swap() && !volume);
     TAP(BTN_BACK);
     assert(root && !editor);
     for(int i=0;i<3;i++) TAP(BTN_DOWN);

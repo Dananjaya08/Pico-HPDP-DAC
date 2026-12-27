@@ -816,6 +816,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[22] = PRESET_COUNT;
         out[23] = 1u; // Direct Mode supported
         out[24] = direct_status();
+        out[25] = 1u; // Input swap supported
+        out[26] = peq_get_swap();
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -875,6 +877,7 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         hid_u32_put(&out[30], stats.irq_count);
         hid_u32_put(&out[34], peq_clip_count());
         hid_u32_put(&out[38], peq_config_swaps());
+        out[42] = peq_get_swap();
         return;
     }
     case 0x10u: /* GET_PRESET */
@@ -891,6 +894,12 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
     case PRESET_RENAME:
     case PRESET_DELETE:
         if (presets_action(in[1], in[3], (const char *)&in[4])) out[3] = 0;
+        return;
+    case 0x0eu: /* SET_SWAP */
+        if (in[3] > 1u) return;
+        peq_set_swap(in[3] != 0);
+        out[3] = 0;
+        out[4] = peq_get_swap();
         return;
     case 0x0du: /* SET_DIRECT, volatile and independent of presets */
         if (in[3] > 1u) return;

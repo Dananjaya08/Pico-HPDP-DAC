@@ -6,6 +6,7 @@
 
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include <stdatomic.h>
 
@@ -50,7 +51,7 @@ static prepared_band_t active[PEQ_BAND_COUNT];
 typedef struct {
     float gain;
     unsigned width, balance, bass, crossfeed;
-    bool eq, limiter;
+    bool eq, limiter, swap;
 } dsp_settings_t;
 static dsp_settings_t settings = {.limiter = true};
 static dsp_settings_t pending_settings, active_settings;
@@ -58,6 +59,7 @@ static atomic_uint config_swaps;
 static bool bands_dirty, pending_bands;
 static atomic_bool ready;
 static bool dirty;
+static unsigned swap_position; // Core 1 only, 0 = normal, 128 = exchanged
 static bool reset_for_rate;
 static peq_coeff_t effective_coeffs[PEQ_BAND_COUNT];
 static peq_coeff_t transition_target[PEQ_BAND_COUNT];
@@ -198,6 +200,8 @@ void peq_init(uint32_t sample_rate_hz)
 
     current_sample_rate_hz = sample_rate_hz;
     settings.eq = true;
+    settings.swap = false;
+    swap_position = 0;
     preamp_tenths = 0;
     settings.gain = gain_now = gain_target = 1.0f;
     gain_remaining = 0;
@@ -429,6 +433,15 @@ bool peq_set_crossfeed(uint8_t percent)
     return true;
 }
 
+bool peq_get_swap(void) { return settings.swap; }
+
+void peq_set_swap(bool swap)
+{
+    if (settings.swap == swap) return;
+    settings.swap = swap;
+    dirty = true;
+}
+
 uint8_t peq_get_balance(void)
 {
     return (uint8_t)settings.balance;
@@ -658,6 +671,19 @@ static inline void advance_wet(void)
     }
 }
 
+// Crossfade only while changing routes. The settled path selects the
+// original integer samples directly, with no interpolation or new delay.
+static inline peq_stereo_t route_input(int32_t left, int32_t right)
+{
+    if (active_settings.swap) {
+        if (swap_position < PEQ_TRANSITION_FRAMES) ++swap_position;
+    } else if (swap_position) --swap_position;
+    if (!swap_position) return (peq_stereo_t){left, right};
+    if (swap_position == PEQ_TRANSITION_FRAMES) return (peq_stereo_t){right, left};
+    const float delta = (float)(right - left) * ((float)swap_position / PEQ_TRANSITION_FRAMES);
+    return (peq_stereo_t){left + delta, right - delta};
+}
+
 void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
 {
     if (left == NULL || right == NULL) {
@@ -667,8 +693,9 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
     advance_coefficients();
     advance_wet();
     advance_gain();
-    const float left_normalized = (float)in_l * gain_now / PEQ_PCM_SCALE;
-    const float right_normalized = (float)in_r * gain_now / PEQ_PCM_SCALE;
+    const peq_stereo_t routed = route_input(in_l, in_r);
+    const float left_normalized = routed.l * gain_now / PEQ_PCM_SCALE;
+    const float right_normalized = routed.r * gain_now / PEQ_PCM_SCALE;
     if (eq_wet_mix == 0.0f) {
         output_frame(left_normalized, right_normalized, left, right);
         return;
@@ -760,12 +787,23 @@ void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned 
         if (remaining <= n) wet = remaining ? remaining - 1 : 0;
     }
     const bool ramp = gain_remaining || !block_enabled || eq_wet_mix != 1.0f;
-    for (unsigned j = 0; j < n; ++j) {
-        if (gain_remaining) advance_gain();
-        out[j].l = (float)frames[j].left * gain_now / PEQ_PCM_SCALE;
-        out[j].r = (float)frames[j].right * gain_now / PEQ_PCM_SCALE;
-        if (ramp && wet) input[j] = out[j];
+    const bool swap = active_settings.swap;
+    if (swap_position == (swap ? PEQ_TRANSITION_FRAMES : 0u) && !gain_remaining) {
+        for (unsigned j = 0; j < n; ++j) {
+            const int32_t l = swap ? frames[j].right : frames[j].left;
+            const int32_t r = swap ? frames[j].left : frames[j].right;
+            out[j].l = (float)l * gain_now / PEQ_PCM_SCALE;
+            out[j].r = (float)r * gain_now / PEQ_PCM_SCALE;
+        }
+    } else {
+        for (unsigned j = 0; j < n; ++j) {
+            const peq_stereo_t routed = route_input(frames[j].left, frames[j].right);
+            advance_gain();
+            out[j].l = routed.l * gain_now / PEQ_PCM_SCALE;
+            out[j].r = routed.r * gain_now / PEQ_PCM_SCALE;
+        }
     }
+    if (wet) memcpy(input, out, wet * sizeof *input);
     const bool neutral = spatial_idle();
     for (unsigned i = 0; wet && i < PEQ_BAND_COUNT; ++i) {
         if (fading_bands & (1u << i)) {
@@ -787,8 +825,7 @@ void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned 
     if (!ramp) {
         for (unsigned j = 0; j < n; ++j) {
             // Retain the scalar wet mix's float rounding even at unity.
-            const float l = (float)frames[j].left * gain_now / PEQ_PCM_SCALE;
-            const float r = (float)frames[j].right * gain_now / PEQ_PCM_SCALE;
+            const float l = input[j].l, r = input[j].r;
             out[j].l = l + (out[j].l - l);
             out[j].r = r + (out[j].r - r);
             if (!neutral) output_frame(out[j].l, out[j].r, &out[j].l, &out[j].r);

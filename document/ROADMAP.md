@@ -115,6 +115,12 @@ C showed no underruns, overruns, TX stalls, unexpected packets, late DMA reloads
 
 All three passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
 
+#### Input swap experiment and updater proposal
+
+The input-swap branch starts at the benchmark candidate. Test an asymmetric stereo signal with normal and exchanged inputs, EQ bypass, hard-left balance and Direct Mode. Compare Core 1 load with swap on and off at 96 kHz. Hardware timing is pending.
+
+For a future controller update feature, use the RP2350 ROM bootloader. A local helper can check the intended board, firmware image and reserved preset region, request a faded stop and reboot to BOOTSEL via HID, then use [picotool](https://github.com/raspberrypi/picotool) to load and verify the UF2. Reconnect and check the Git revision. Keep physical BOOTSEL recovery. This is a proposal only. No remote reboot command or automatic flashing is enabled.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.

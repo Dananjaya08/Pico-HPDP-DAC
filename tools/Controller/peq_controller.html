@@ -78,6 +78,9 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <output id="bassValue" for="bassDSP" style="min-width:58px">0.0 dB</output>
     </label>
     <button id="bassReset" disabled>Bass off</button>
+    <label class="toggle" title="Swap left and right before all DSP. Resets on reboot.">
+      <input type="checkbox" id="swapDSP" disabled> Swap L/R
+    </label>
     <label class="toggle">Channel balance
       <span aria-hidden="true">L</span>
       <input id="balanceDSP" aria-label="Channel balance" style="width:clamp(130px,16vw,240px)" type="range" min="0" max="200" value="100" disabled>
@@ -114,6 +117,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
       <li>Drag a graph node to set frequency and gain. Scroll over it to adjust Q. Use the cards for exact values and filter types.</li>
       <li>Try 115% width with a stereo track. Reset width restores 100%. Lower the preamp if the clipping warning appears.</li>
       <li>With headphones and width at 100%, try 15% crossfeed on a track with instruments panned hard left or right. Compare with Crossfeed off.</li>
+      <li>Swap L/R exchanges the input channels before the preamp and EQ. Balance still controls the physical outputs. Swap survives preset changes, resets on reboot and is bypassed in Direct Mode.</li>
       <li>Balance lowers the opposite channel. L 50% halves the right channel amplitude. Center restores both channels. The EQ graph shows the signal before balance.</li>
       <li>For bass boost, start with a flat EQ, 100% width and -6 dB preamp. Try +3 dB and compare with Bass off. Watch the red curve and clipping warning.</li>
       <li><b>PCM CLIP</b> lights for two seconds when the DAC clamps a processed sample. Reduce preamp gain or enable the limiter. The graph estimates risk independently.</li>
@@ -122,7 +126,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     </ol>
   </details>
   <details><summary>EQ bypass vs. Direct Mode</summary>
-    <p><strong>EQ bypass</strong> skips only the ten EQ bands. Preamp, bass boost, crossfeed, stereo width, balance and limiter still follow your settings.</p>
+    <p><strong>EQ bypass</strong> skips only the ten EQ bands. Input swap, preamp, bass boost, crossfeed, stereo width, balance and limiter still follow your settings.</p>
     <p id="directHelp"><strong>Direct Mode — No MSG added. 🧂</strong> This skips all of Micin DSP, including the preamp and limiter. Your settings return when you switch back. Direct Mode starts off at power-up. Your phone or PC can still adjust the sound.</p>
     <p>Turn down the host volume before switching to Direct Mode. Bypassing a negative preamp setting or the limiter can make playback louder.</p>
   </details>
@@ -274,7 +278,26 @@ directButton.addEventListener("click",async()=>{
     }
   }
 });
-async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const version=directRevision,a=await command(5);if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);if(await syncPreset(a))return;document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+const swapInput=document.querySelector("#swapDSP");
+let swapRevision=0;
+function configureSwap(supported,on){
+  ++swapRevision;
+  swapInput.disabled=!supported;
+  swapInput.checked=!!on;
+}
+swapInput.addEventListener("change",async()=>{
+  const revision=++swapRevision, on=swapInput.checked;
+  swapInput.disabled=true;
+  try{
+    const reply=await command(14,a=>a[3]=Number(on));
+    if(revision===swapRevision)swapInput.checked=!!reply[4];
+  }catch(e){
+    if(revision===swapRevision){swapInput.checked=!on;log("ERR",String(e))}
+  }finally{
+    if(revision===swapRevision)swapInput.disabled=false;
+  }
+});
+async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const swapVersion=swapRevision,version=directRevision,a=await command(5);if(!swapInput.disabled&&swapVersion===swapRevision)swapInput.checked=!!a[42];if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);if(await syncPreset(a))return;document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
 const limitValue=document.querySelector("#limitValue");
 let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
@@ -475,6 +498,7 @@ async function loadState(){
   directSupported=info[23]===1;
   showDirect(directSupported?info[24]:0);
   setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);
+  configureSwap(info[25]===1,info[26]);
   setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);
   preamp.disabled=unity.disabled=!info[9];
   showPreamp(getI16(info,10)/10);
@@ -485,7 +509,7 @@ async function loadState(){
   startTelemetry();
 }
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureSwap(false,false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",

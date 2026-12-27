@@ -22,9 +22,59 @@ static void check(int target, int left, int right)
     }
 }
 
+static void check_swap(unsigned rate, bool eq, bool right)
+{
+    peq_init(rate);
+    assert(!peq_get_swap());
+    peq_set_enabled(eq);
+    audio_frame_t in[48] = {0};
+    peq_stereo_t out[48];
+    for (unsigned i = 0; i < 48; ++i) {
+        in[i].left = right ? 0 : 1048576;
+        in[i].right = right ? 1048576 : 0;
+    }
+    unsigned pos = 0;
+    for (unsigned b = 0; b < 14; ++b) {
+        bool swap = b == 1 || (b >= 4 && b < 10);
+        peq_set_swap(swap);
+        peq_publish_core0();
+        peq_begin_block();
+        if (b == 2) {
+            for (unsigned i = 0; i < 48; ++i)
+                peq_process_float(in[i].left, in[i].right, &out[i].l, &out[i].r);
+        } else peq_process_block(in, out, 48);
+        for (unsigned i = 0; i < 48; ++i) {
+            if (swap && pos < 128) ++pos;
+            if (!swap && pos) --pos;
+            int l = (right ? pos : 128 - pos) * 8192;
+            assert(peq_to_pcm24(out[i].l) == l);
+            assert(peq_to_pcm24(out[i].r) == 1048576 - l);
+        }
+    }
+    peq_set_swap(true);
+    peq_publish_core0();
+    peq_begin_block();
+    for (int j = 0; j < 128; ++j) {
+        int32_t l = 0, r = 0;
+        peq_process_frame(&l, &r);
+    }
+    assert(peq_set_balance(0));
+    peq_publish_core0();
+    peq_begin_block();
+    for (int j = 0; j < 128; ++j) {
+        int32_t l = 1000000, r = -500000;
+        peq_process_frame(&l, &r);
+        if (j == 127) assert(l == -500000 && r == 0);
+    } // Balance still affects the physical output.
+}
+
 int main(void)
 {
     for (unsigned i = 0; i < AUDIO_RATE_COUNT; ++i) {
+        for (int eq = 0; eq <= 1; ++eq) {
+            check_swap(audio_rates[i], eq, false);
+            check_swap(audio_rates[i], eq, true);
+        }
         peq_init(audio_rates[i]);
         assert(peq_get_balance() == 100);
         for (int on=0; on<=1; ++on) {
@@ -46,5 +96,5 @@ int main(void)
         check(0,250000,0);
         check(200,0,250000);
     }
-    puts("Balance, bypass, mono and crossfeed passed at all four rates");
+    puts("Swap, balance, bypass, mono and crossfeed passed at all four rates");
 }

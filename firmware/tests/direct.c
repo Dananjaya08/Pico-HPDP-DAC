@@ -79,6 +79,7 @@ int main(void)
     }
     peq_init(48000);
     assert(!direct_status());
+    peq_set_swap(true);
     assert(peq_set_preamp(-150) && peq_set_width(0) && peq_set_crossfeed(30));
     assert(peq_set_balance(0) && peq_set_bass_steps(12));
     peq_set_enabled(true);
