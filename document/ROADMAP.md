@@ -121,6 +121,18 @@ The input-swap branch starts at the benchmark candidate. Test an asymmetric ster
 
 For a future controller update feature, use the RP2350 ROM bootloader. A local helper can check the intended board, firmware image and reserved preset region, request a faded stop and reboot to BOOTSEL via HID, then use [picotool](https://github.com/raspberrypi/picotool) to load and verify the UF2. Reconnect and check the Git revision. Keep physical BOOTSEL recovery. This is a proposal only. No remote reboot command or automatic flashing is enabled.
 
+#### Future Direct Mode options
+
+Let users choose which processing stages remain active. Keep **Strict Direct** as the default with the current complete bypass and unchanged channel order. A proposed **Custom Direct** option could retain selected functions such as channel swap, balance or the limiter. Decide the exact list during design. Show active exceptions on the controller and OLED. Reserve the existing USB-to-DMA PCM equality verdict for Strict Direct. Test custom routing against its selected behavior. Warn before bypassing attenuation or limiting because output level can rise.
+
+#### Firmware update warning
+
+Show this warning before entering BOOTSEL or writing firmware, including in the development tool. Require confirmation before proceeding.
+
+> **Stop all audio before updating.** Stop playback in every app, including games and browsers. Turn off WASAPI Exclusive on Windows or USB exclusive access in your Android player. Close any app still holding the DAC. Mute or disconnect your amplifier. Keep the USB cable connected until the update finishes.
+
+Explain that playback can resume after reconnection. Ask the user to check volume before unmuting. Avoid relying on silence alone to detect whether a player has released the DAC.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
@@ -199,7 +211,7 @@ Keep Pico HPDP DAC in firmware and tools until the branding change is approved. 
 Allow the two EQ modules to occupy separate positions. One example is crossfeed → PEQ 1 → stereo width → PEQ 2 → bass boost.
 
 - Let users drag effects into a different order in the companion app, including stereo width before or after PEQ. Save the order and individual effect switches with each preset. Older presets should retain the original order.
-- Keep the preamp first and limiter last by default. Preserve Direct Mode as a bypass of the entire chain.
+- Keep the preamp first and limiter last by default. Preserve Strict Direct as a bypass of the entire chain. See [future Direct Mode options](#future-direct-mode-options).
 - Have Core 0 validate the order and publish it to Core 1 at an audio block boundary. Test live changes for clicks, filter state transitions and 96 kHz timing. Use balance and crossfeed to verify order-dependent behavior. Identical left/right EQ and linear width can sound the same in either order.
 - Consider parallel wet/dry mixing separately after measuring the CPU and memory budget. Keep routing changes out of the v1.2 performance comparison.
 
