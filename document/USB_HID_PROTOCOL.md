@@ -12,12 +12,27 @@ SET_SWAP (0x0E) takes 0 for normal or 1 for exchanged inputs in byte 3. Reply by
 
 SET_DIRECT (0x0D) takes 0 or 1 in byte 3. Reply byte 4 gives the current mode flags. Poll GET_STATUS for completion. Warn about volume before requesting a change. The mode is independent of all saved settings and starts off at boot.
 
+## Remote BOOTSEL
+
+GET_INFO byte 27 equals 1 for remote BOOTSEL v1. Older firmware returns zero. Use the existing 64-byte Raw HID channel. Save edits, stop playback, release exclusive audio access, mute the amplifier and ask for confirmation before sending.
+
+| Request byte | Value |
+| --- | --- |
+| 0 to 2 | Version 1, opcode `0x20`, sequence |
+| 3 | 0 enables the UF2 drive and PICOBOOT. 1 selects PICOBOOT only for a compatible programming tool. |
+| 4 to 10 | ASCII `BOOTSEL` |
+| 11 to 63 | All zero |
+
+The reply uses opcode `0xA0`. Byte 3 is 0 on acceptance, 1 on malformed input or 2 if busy (including pending preset writes). Byte 4 echoes the accepted mode. A valid request takes effect only after the matching IN transfer completes within 750 ms. On completion, Core 1 fades active output over up to one 48-frame block and feeds silence. Core 0 waits 100 ms before requesting ROM BOOTSEL. The USB device disconnects. Check the actual new device before attempting an update. The reply does not verify flash contents.
+
+The marker protects against accidental commands only. Any client with Raw HID access can request a reboot. The web controller always requests mode 0. Physical BOOT plus RESET still provides recovery.
+
 ## Command packets
 
 | Byte(s) | Meaning |
 | --- | --- |
 | 0 | Protocol version: `1` |
-| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED, `0x09` SET_BASS, `0x0A` SET_LIMITER, `0x0B` GET_LIMITER, `0x0C` SET_BALANCE, `0x0D` SET_DIRECT, `0x0E` SET_SWAP, `0x10` to `0x14` presets |
+| 1 | Opcode: `0x01` GET_INFO, `0x02` GET_BAND, `0x03` SET_BAND, `0x04` SET_ENABLED, `0x05` GET_STATUS, `0x06` SET_PREAMP, `0x07` SET_WIDTH, `0x08` SET_CROSSFEED, `0x09` SET_BASS, `0x0A` SET_LIMITER, `0x0B` GET_LIMITER, `0x0C` SET_BALANCE, `0x0D` SET_DIRECT, `0x0E` SET_SWAP, `0x10` to `0x14` presets, `0x20` ENTER_BOOTSEL |
 | 2 | Host sequence number, echoed in reply |
 | 3 onward | Command-specific fields below |
 

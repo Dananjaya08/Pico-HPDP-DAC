@@ -130,9 +130,28 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
     <p id="directHelp"><strong>Direct Mode — No MSG added. 🧂</strong> This skips all of Micin DSP, including the preamp and limiter. Your settings return when you switch back. Direct Mode starts off at power-up. Your phone or PC can still adjust the sound.</p>
     <p>Turn down the host volume before switching to Direct Mode. Bypassing a negative preamp setting or the limiter can make playback louder.</p>
   </details>
+  <details><summary>Firmware update</summary>
+    <p>Save any edits you want to keep. Open BOOTSEL to copy a compatible UF2 to the RP2350 drive. This controller does not write to your drive.</p>
+    <button id="bootOpen" disabled>Enter BOOTSEL...</button>
+    <p id="bootMessage" role="status">Connect a DAC with remote BOOTSEL support.</p>
+  </details>
   <details><summary>USB HID packet log</summary><div id="log"></div></details>
   <footer>Ten selectable peaking, low-shelf, high-shelf, low-pass, high-pass, band-pass, or all-pass filters · live HID updates · save to a user preset to keep edits on supported firmware.</footer>
 </main>
+<dialog id="bootDialog" aria-labelledby="bootTitle">
+  <h2 id="bootTitle">Restart into BOOTSEL?</h2>
+  <p>Audio and HID will disconnect. Unsaved changes will be lost.</p>
+  <ol>
+    <li>Stop all audio, including games and browsers.</li>
+    <li>Turn off WASAPI Exclusive on Windows or USB exclusive access on Android. Close any player holding the DAC.</li>
+    <li>Mute or disconnect the amplifier. Keep USB connected until the update finishes.</li>
+  </ol>
+  <p>After restarting, copy the UF2 to the RP2350 drive. To exit without flashing, press RESET.</p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Cancel</button>
+    <button id="bootConfirm" type="button" class="primary">I am ready, restart</button>
+  </form>
+</dialog>
 <dialog id="cutoff" aria-labelledby="cutTitle">
   <h2 id="cutTitle"></h2>
   <p id="cutHelp"></p>
@@ -278,6 +297,46 @@ directButton.addEventListener("click",async()=>{
     }
   }
 });
+const bootOpen=document.querySelector("#bootOpen"),bootDialog=document.querySelector("#bootDialog");
+const bootConfirm=document.querySelector("#bootConfirm"),bootMessage=document.querySelector("#bootMessage");
+let bootBusy=false;
+function configureBoot(supported){
+  bootOpen.disabled=!supported||bootBusy;
+  if(!supported && bootDialog.open)bootDialog.close();
+  if(!bootBusy)bootMessage.textContent=supported?"":"Connect a DAC with remote BOOTSEL support.";
+}
+bootOpen.addEventListener("click",()=>{
+  if(device&&!bootOpen.disabled)bootDialog.showModal();
+});
+bootConfirm.addEventListener("click",async()=>{
+  if(!device||bootBusy||bootOpen.disabled||!bootDialog.open)return;
+  const target=device;
+  bootDialog.close();
+  if(dirtyBands.size||sending||pending.size){
+    bootMessage.textContent="HID is busy. Wait a moment and try again.";
+    return;
+  }
+  bootOpen.disabled=bootBusy=true;
+  bootMessage.textContent="Requesting BOOTSEL...";
+  try{
+    const state=await command(5);
+    if(device!==target)return;
+    if(state[18]&1)throw Error("Preset save pending. Wait for it to finish and retry.");
+    await command(0x20,a=>a.set(new TextEncoder().encode("BOOTSEL"),4));
+    if(device===target)await disconnect();
+    if(!device){
+      bootMessage.textContent="Look for the RP2350 drive. Copy the UF2, wait for the reboot, then reconnect HID. Check volume before unmuting.";
+      status("BOOTSEL requested. Waiting for manual update.");
+    }
+  }catch(e){
+    bootMessage.textContent=device===target?e.message:"Connection lost. Check for the RP2350 drive before retrying.";
+    log("ERR",bootMessage.textContent);
+  }finally{
+    bootBusy=false;
+    if(device===target)bootOpen.disabled=false;
+  }
+});
+
 const swapInput=document.querySelector("#swapDSP");
 let swapRevision=0;
 function configureSwap(supported,on){
@@ -297,7 +356,7 @@ swapInput.addEventListener("change",async()=>{
     if(revision===swapRevision)swapInput.disabled=false;
   }
 });
-async function pollTelemetry(){if(!device||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const swapVersion=swapRevision,version=directRevision,a=await command(5);if(!swapInput.disabled&&swapVersion===swapRevision)swapInput.checked=!!a[42];if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);if(await syncPreset(a))return;document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
+async function pollTelemetry(){if(!device||bootBusy||telemetryBusy)return;telemetryBusy=true;try{const revision=preRevision,wasBusy=preBusy,balanceSnapshot=setBalance.snapshot();const swapVersion=swapRevision,version=directRevision,a=await command(5);if(!swapInput.disabled&&swapVersion===swapRevision)swapInput.checked=!!a[42];if(directSupported&&!directBusy&&version===directRevision)showDirect(a[20]);setBalance.sync(a[16],balanceSnapshot);if(await syncPreset(a))return;document.querySelector("#pcmBits").textContent=!a[15]?"--":a[14]?a[14]+"-bit":"Idle";if(!preamp.disabled&&!wasBusy&&!preBusy&&revision===preRevision)showPreamp(getI16(a,12)/10);const rate=getU32(a,8);if(rate&&rate!==sampleRate){sampleRate=rate;draw();status(`Connected \u00b7 ${rate/1000} kHz`,"ok")}document.querySelector("#core0Load").textContent=`${a[4]}%`;document.querySelector("#core1Load").textContent=`${a[5]}%`;document.querySelector("#chipTemp").textContent=`${(getI16(a,6)/100).toFixed(1)} °C`}catch(e){log("ERR ",`Telemetry: ${e.message}`)}finally{telemetryBusy=false}}
 const limitOn=document.querySelector("#limitOn"),limitBar=document.querySelector("#limitBar");
 const limitValue=document.querySelector("#limitValue");
 let limitTimer=null,limitBusy=false,limitWriting=false,limitRevision=0;
@@ -332,7 +391,7 @@ function configureLimiter(supported,on){
   if(supported)limitTimer=setInterval(readLimiter,200);
 }
 async function readLimiter(){
-  if(!device||limitBusy||limitWriting||document.hidden)return;
+  if(!device||bootBusy||limitBusy||limitWriting||document.hidden)return;
   const rev=limitRevision;
   limitBusy=true;
   try{
@@ -498,6 +557,7 @@ async function loadState(){
   directSupported=info[23]===1;
   showDirect(directSupported?info[24]:0);
   setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);
+  configureBoot(info[27]===1);
   configureSwap(info[25]===1,info[26]);
   setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);
   preamp.disabled=unity.disabled=!info[9];
@@ -509,7 +569,7 @@ async function loadState(){
   startTelemetry();
 }
 async function connect(){if(device){await disconnect();return}if(!navigator.hid){status("WebHID unavailable in this browser","bad");log("ERR ","navigator.hid is unavailable; use supported Chrome/Edge on a secure page");return}try{const choices=await navigator.hid.requestDevice({filters:[{vendorId:0xCAFE,productId:0xDACC,usagePage:0xFF00}]});if(!choices.length)return;device=choices[0];await device.open();device.addEventListener("inputreport",onInput);navigator.hid.addEventListener("disconnect",disconnectEvent);document.querySelector("#connect").textContent="Disconnect";status("HID connected · reading PEQ…");log("INFO",`Opened ${device.productName||"Pico HPDP DAC"}`);await loadState()}catch(e){log("ERR ",`${e.name}: ${e.message}`);status(`${e.name}: ${e.message}`,"bad");if(device&&!device.opened)device=null}}
-async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureSwap(false,false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
+async function disconnect(){const d=device;if(!d)return;++directRevision;directSupported=directBusy=false;showDirect(0);clearInterval(telemetryTimer);library.hidden=true;catalog=[];catalogRevision=-1;dirtyBands.clear();setWidth(false);setFeed(false);setBass(false);setBalance(false);configureBoot(false);configureSwap(false,false);configureLimiter(false,false);preamp.disabled=unity.disabled=true;showPreamp(0);for(const id of ["core0Load","core1Load","chipTemp","pcmBits"])document.getElementById(id).textContent="--";device=null;describeStereo();d.removeEventListener("inputreport",onInput);navigator.hid.removeEventListener("disconnect",disconnectEvent);try{await d.close()}catch{}for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error("Disconnected"))}pending.clear();document.querySelector("#connect").textContent="Connect HID";status("Disconnected");log("INFO","Closed HID device")}
 function disconnectEvent(e){if(e.device===device){disconnect();document.querySelector("#connect").textContent="Connect HID";status("Device disconnected","bad");log("ERR ","HID device disconnected")}}
 const filterHelp=[
   "Boosts or cuts frequencies around the center.",

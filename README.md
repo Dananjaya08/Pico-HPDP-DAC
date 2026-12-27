@@ -107,6 +107,17 @@ cmake --build firmware/build
 
 Hold **BOOT** while connecting USB, then copy `tools/Firmware/Pico HPDP DAC.uf2` to the bootloader drive. The board restarts after the copy. Keep the amplifier turned down during startup.
 
+### Remote BOOTSEL on Windows
+
+Install a firmware build with remote BOOTSEL support once using the physical BOOT button. For subsequent updates, the controller can restart the board into its built-in bootloader. The user still copies the UF2.
+
+1. Save your edits and wait for any preset write to finish. Stop all audio. Disable WASAPI Exclusive or USB exclusive access and close any app holding the DAC. Mute or disconnect the amplifier.
+2. Refresh the controller with **Ctrl+F5**, connect HID and expand **Firmware update**. Choose **Enter BOOTSEL** and confirm. The button stays disabled on older firmware.
+3. Audio, HID and COM disconnect. Look for **RP2350** in File Explorer. Copy the compatible UF2 to that drive and keep USB connected until the board reboots. To test without flashing, press RESET once the drive appears.
+4. Reconnect HID and check the revision under **Info** on the OLED. Check playback volume before unmuting.
+
+If the controller cannot connect, use the physical BOOT procedure above. A program with access to the vendor HID interface can also request BOOTSEL. Only grant access to trusted clients.
+
 ## Using the control app on Windows
 
 1. Plug in the DAC, select it as your sound output and start at low volume.

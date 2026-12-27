@@ -119,7 +119,15 @@ All three passed the ten host suites and matched the 8255caf host trace across e
 
 The input-swap branch starts at the benchmark candidate. Test an asymmetric stereo signal with normal and exchanged inputs, EQ bypass, hard-left balance and Direct Mode. Compare Core 1 load with swap on and off at 96 kHz. Hardware timing is pending.
 
-For a future controller update feature, use the RP2350 ROM bootloader. A local helper can check the intended board, firmware image and reserved preset region, request a faded stop and reboot to BOOTSEL via HID, then use [picotool](https://github.com/raspberrypi/picotool) to load and verify the UF2. Reconnect and check the Git revision. Keep physical BOOTSEL recovery. This is a proposal only. No remote reboot command or automatic flashing is enabled.
+#### Remote BOOTSEL and future firmware updates
+
+Implemented on the remote BOOTSEL branch. The controller requests the ROM UF2 drive via [Raw HID](USB_HID_PROTOCOL.md#remote-bootsel) after confirmation. Copy the UF2 manually. PICOBOOT-only entry is available to programming tools. Hardware checks pending for both modes, Windows drive enumeration, disconnect and reconnect, and physical recovery.
+
+Future discussion and implementation:
+
+- Windows toolbox. Validate the board, image family and reserved preset region. Use PICOBOOT-only entry and [picotool](https://github.com/raspberrypi/picotool) to program and verify a selected UF2. Reconnect and verify the running Git revision. Support authorized build, flash and benchmark sessions with the amplifier muted.
+- Native companion apps. Evaluate Android USB Host permission prompts after re-enumeration and direct PICOBOOT transfers without filesystem access. Discuss desktop packaging, update sources, image integrity, progress reporting and interrupted updates. Keep physical BOOTSEL recovery.
+- Automatic flashing and opening a drive programmatically remain out of scope for the current controller.
 
 #### Future Direct Mode options
 
@@ -127,7 +135,7 @@ Let users choose which processing stages remain active. Keep **Strict Direct** a
 
 #### Firmware update warning
 
-Show this warning before entering BOOTSEL or writing firmware, including in the development tool. Require confirmation before proceeding.
+The web controller requires confirmation before entering BOOTSEL. Apply the same warning and confirmation to future flashing tools.
 
 > **Stop all audio before updating.** Stop playback in every app, including games and browsers. Turn off WASAPI Exclusive on Windows or USB exclusive access in your Android player. Close any app still holding the DAC. Mute or disconnect your amplifier. Keep the USB cable connected until the update finishes.
 

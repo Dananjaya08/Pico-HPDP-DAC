@@ -111,7 +111,7 @@ int main(void)
         tud_task();
         debug_uart_poll();
         usb_device_cdc_task();
-        usb_device_hid_task();
+        if (usb_device_hid_task()) continue;
         usb_us += time_us_32() - work_started_us;
         if (i2s_started) {
             const uint32_t applied_rate_hz = i2s_tone_sample_rate_hz();

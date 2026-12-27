@@ -14,6 +14,8 @@
 #include "presets.h"
 #include "limiter.h"
 #include "pico/time.h"
+#include "pico/bootrom.h"
+#include "remote_boot.h"
 #include "system_monitor.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
@@ -37,6 +39,7 @@ static volatile uint8_t hid_reply_head;
 static volatile uint8_t hid_reply_tail;
 static uint32_t hid_command_drops;
 static uint32_t hid_reply_drops;
+static remote_boot_t boot;
 
 static bool hid_queue_push(hid_packet_t *queue, volatile uint8_t *head,
                            volatile uint8_t *tail, const uint8_t *bytes)
@@ -510,6 +513,9 @@ bool tud_audio_set_itf_close_ep_cb(
 
 void tud_mount_cb(void)
 {
+    boot_cancel_pending(&boot);
+    hid_command_tail = hid_command_head;
+    hid_reply_tail = hid_reply_head;
     set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
     reset_audio_feedback_controller(i2s_tone_requested_rate_hz());
@@ -519,6 +525,9 @@ void tud_mount_cb(void)
 
 void tud_umount_cb(void)
 {
+    boot_cancel_pending(&boot);
+    hid_command_tail = hid_command_head;
+    hid_reply_tail = hid_reply_head;
     ++usb_stream_generation;
     set_audio_stream_alt(PCM_ALT_IDLE);
     audio_ring_request_flush();
@@ -527,6 +536,9 @@ void tud_umount_cb(void)
 
 void tud_suspend_cb(bool remote_wakeup_en)
 {
+    boot_cancel_pending(&boot);
+    hid_command_tail = hid_command_head;
+    hid_reply_tail = hid_reply_head;
     ++usb_stream_generation;
     // Suspend pauses transfers. TinyUSB retains ep_out_alt, and the host
     // may resume sending without selecting the interface again.
@@ -818,6 +830,7 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[24] = direct_status();
         out[25] = 1u; // Input swap supported
         out[26] = peq_get_swap();
+        out[27] = 1u; // Remote BOOTSEL v1
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -940,8 +953,28 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
     }
 }
 
-void usb_device_hid_task(void)
+void tud_hid_report_complete_cb(uint8_t instance, const uint8_t *report, uint16_t len)
 {
+    if (!instance && boot.phase == BOOT_WAIT_ACK)
+        boot_ack(&boot, report, len, time_us_32());
+}
+
+// While the host collects the acknowledgement, prevent new UI or preset
+// changes. TinyUSB callbacks and this task both run on Core 0.
+bool usb_device_hid_task(void)
+{
+    if (boot.phase != BOOT_IDLE) {
+        const uint32_t now = time_us_32();
+        boot_expire(&boot, now);
+        if (boot.phase == BOOT_CONFIRMED) {
+            i2s_request_boot_silence();
+            boot.phase = BOOT_DRAIN;
+            boot.since = now;
+        }
+        if (boot.phase == BOOT_DRAIN && now - boot.since >= BOOT_DRAIN_US)
+            reset_usb_boot(0, boot.mask);
+        return boot.phase != BOOT_IDLE;
+    }
     // Always release a media key, even if the UI changes screens.
     if (media_release_pending && tud_hid_n_ready(1u)) {
         const uint16_t release = 0u;
@@ -954,6 +987,21 @@ void usb_device_hid_task(void)
     if (hid_queue_pop(hid_commands, &hid_command_head,
                       &hid_command_tail, &command)) {
         hid_process_command(&command, &reply);
+        if (boot_request_valid(command.bytes)) {
+            // Never queue a successful boot response behind another transfer.
+            // A rejected or failed submission cannot arm the reboot.
+            if (hid_reply_head == hid_reply_tail && tud_hid_n_ready(0u) &&
+                !(presets_flags() & PRESET_PENDING)) {
+                reply.bytes[3] = 0;
+                reply.bytes[4] = command.bytes[3];
+                if (!tud_hid_n_report(0u, 0u, reply.bytes, PEQ_HID_REPORT_BYTES))
+                    return false;
+                boot = (remote_boot_t){BOOT_WAIT_ACK, command.bytes[2],
+                                       command.bytes[3], time_us_32()};
+                return true;
+            }
+            reply.bytes[3] = 2; // Busy
+        }
         if (!hid_queue_push(hid_replies, &hid_reply_head,
                             &hid_reply_tail, reply.bytes)) {
             ++hid_reply_drops;
@@ -964,4 +1012,5 @@ void usb_device_hid_task(void)
                       &hid_reply_tail, &reply)) {
         (void)tud_hid_n_report(0u, 0u, reply.bytes, PEQ_HID_REPORT_BYTES);
     }
+    return false;
 }

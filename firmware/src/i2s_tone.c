@@ -1,4 +1,5 @@
 #include "i2s_tone.h"
+#include <stdatomic.h>
 
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
@@ -169,6 +170,13 @@ static void fill_rate_change_fade_out(
     i2s_audio_fade_reset(&stream_fade);
 }
 
+static atomic_bool boot_silence;
+
+void i2s_request_boot_silence(void)
+{
+    atomic_store_explicit(&boot_silence, true, memory_order_relaxed);
+}
+
 static void dma_irq_handler(void)
 {
     const uint32_t started_at_us = time_us_32();
@@ -201,7 +209,16 @@ static void dma_irq_handler(void)
     }
 
     bool rate_changed = false;
-    if (rate_change_phase == RATE_CHANGE_FADE_OUT) {
+    if (atomic_load_explicit(&boot_silence, memory_order_relaxed)) {
+        static bool faded;
+        if (!faded) {
+            source = dma_buffers[channel_index];
+            fill_rate_change_fade_out(channel_index, audio_stream_active);
+            tone_active = false;
+            tone_test_disabled = true;
+            faded = true;
+        }
+    } else if (rate_change_phase == RATE_CHANGE_FADE_OUT) {
         source = dma_buffers[channel_index];
         fill_rate_change_fade_out(channel_index, audio_stream_active);
         rate_change_phase = RATE_CHANGE_APPLY;

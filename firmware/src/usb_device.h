@@ -31,7 +31,8 @@ uint32_t debug_uart_drops(void);
 void usb_device_cdc_task(void);
 void usb_device_logf(const char *format, ...);
 void usb_device_hid_init(void);
-void usb_device_hid_task(void);
+// True while a remote BOOTSEL request owns the control loop.
+bool usb_device_hid_task(void);
 typedef enum {
     MEDIA_VOLUME_UP, MEDIA_VOLUME_DOWN, MEDIA_NEXT, MEDIA_PREVIOUS
 } media_key_t;
