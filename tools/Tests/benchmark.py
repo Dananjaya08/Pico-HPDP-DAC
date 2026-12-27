@@ -188,7 +188,11 @@ def result(test, stage):
         issues.append("Insufficient DSP changes")
     if stage < 9 and swaps:
         issues.append("Unexpected DSP changes")
-    if test.last["nonzero"] <= test.first["nonzero"]:
+    # Verification counters restart on a fade or stream reopen, even if
+    # the host negotiates the same format. Never compare different runs.
+    if any(row["direct_run"] != test.first["direct_run"] for row in rows):
+        issues.append("PCM verification restarted during measurement")
+    elif test.last["nonzero"] <= test.first["nonzero"]:
         issues.append("No non-silent PCM verified")
     if stage == 0 and any(r["mismatch_l"] or r["mismatch_r"] for r in rows):
         verdict = "FAIL"

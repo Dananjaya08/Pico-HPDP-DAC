@@ -111,6 +111,20 @@ class BenchmarkTests(unittest.TestCase):
             self.assertTrue(self.port.closed and self.dac.closed)
             self.assertTrue(max(self.dac.writes)<16)
 
+    def test_pcm_restart_during_edits(self):
+        def restarted(reader, log):
+            for row in self.stream(reader, log):
+                if reader.stage == 10:
+                    row["direct_run"] += 1
+                yield row
+
+        with patch.object(b,"records",restarted), patch.object(b,"FRESH_SECONDS",0):
+            self.session.run("short")
+        view = self.session.view()
+        self.assertEqual(view["verdict"], "REVIEW", view["message"])
+        self.assertIn("PCM verification restarted", view["results"][10]["notes"])
+        self.assertEqual(self.before, self.dac.values)
+
     def test_exit_mid_run(self):
         started=threading.Event()
         def run(control,port,short,check,update,log,before_edit):
