@@ -2,6 +2,7 @@
 #include "peq.h"
 #include "audio_rates.h"
 #include "i2s_tone_config.h"
+#include "i2s_audio.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -510,6 +511,17 @@ int32_t peq_to_pcm24(float value)
         scaled = (float)PEQ_PCM_MIN;
     }
     return (int32_t)scaled;
+}
+
+// Steady playback only. Keep quantization beside the clip counter so the
+// compiler can inline both channels without changing the scalar conversion.
+void peq_pack_pcm24_block(const peq_stereo_t *audio, uint32_t *dst, unsigned n)
+{
+    for (unsigned i = 0; i < n; ++i) {
+        const int32_t l = peq_to_pcm24(audio[i].l);
+        const int32_t r = peq_to_pcm24(audio[i].r);
+        i2s_pack_frame(l, r, dst + 2*i);
+    }
 }
 
 static inline float bass_sample(float x, unsigned ch)

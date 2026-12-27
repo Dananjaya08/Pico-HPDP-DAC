@@ -95,6 +95,33 @@ void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
     pack_output(frame, fade, dst, left, right);
 }
 
+// Record the independent USB samples, even in Direct Mode. The FIFO can
+// wrap inside a block at 44.1 or 88.2 kHz. Keep DMA readback in direct_end_block.
+static void steady_reference(const audio_frame_t *frames)
+{
+    const unsigned n = I2S_TONE_FRAMES_PER_DMA_BUFFER;
+    if (!delay) {
+        for (unsigned i = 0; i < n; ++i) {
+            reference[2*i] = frames[i].usb_right;
+            reference[2*i+1] = frames[i].usb_left;
+        }
+    } else {
+        for (unsigned i = 0; i < n;) {
+            const unsigned span = delay - cursor < n - i ? delay - cursor : n - i;
+            for (unsigned j = 0; j < span; ++j) {
+                reference[2*i] = history[cursor+j].r;
+                reference[2*i+1] = history[cursor+j].l;
+                history[cursor+j].r = frames[i].usb_right;
+                history[cursor+j].l = frames[i].usb_left;
+                ++i;
+            }
+            cursor += span;
+            if (cursor == delay) cursor = 0;
+        }
+    }
+    count = n;
+}
+
 // Only called for a complete DMA block. Scratch lives outside the IRQ stack.
 void pack_stream_block(const audio_frame_t *frames, i2s_audio_fade_t *fade, uint32_t *dst)
 {
@@ -102,6 +129,16 @@ void pack_stream_block(const audio_frame_t *frames, i2s_audio_fade_t *fade, uint
     if (!bypass) {
         peq_process_block(frames, audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
         limiter_process_block(audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+    }
+    if (!switching && fade->level_q15 == I2S_AUDIO_FADE_MAX_Q15 && primed == delay) {
+        steady_reference(frames);
+        if (bypass) {
+            for (unsigned i = 0; i < I2S_TONE_FRAMES_PER_DMA_BUFFER; ++i)
+                i2s_pack_frame(frames[i].left, frames[i].right, dst + 2*i);
+        } else {
+            peq_pack_pcm24_block(audio, dst, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+        }
+        return;
     }
     for (unsigned i = 0; i < I2S_TONE_FRAMES_PER_DMA_BUFFER; ++i) {
         direct_advance(fade);

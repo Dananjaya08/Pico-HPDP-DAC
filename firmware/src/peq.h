@@ -67,6 +67,7 @@ typedef struct { float l, r; } peq_stereo_t;
 void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned n);
 void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right);
 int32_t peq_to_pcm24(float value);
+void peq_pack_pcm24_block(const peq_stereo_t *audio, uint32_t *dst, unsigned n);
 
 // Standalone chain without lookahead for direct PEQ processing and host tests.
 static inline void peq_process_frame(int32_t *left, int32_t *right)

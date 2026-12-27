@@ -19,6 +19,10 @@ void i2s_audio_fade_advance(i2s_audio_fade_t *fade, bool fade_in);
 int32_t i2s_audio_scale_sample(int32_t sample, uint32_t fade_q15);
 
 /* Packs the current PIO FIFO order: right channel first, then left. */
-void i2s_pack_frame(int32_t left, int32_t right, uint32_t dst[2]);
+static inline void i2s_pack_frame(int32_t left, int32_t right, uint32_t dst[2])
+{
+    dst[0] = (uint32_t)right << 8;
+    dst[1] = (uint32_t)left << 8;
+}
 
 #endif
