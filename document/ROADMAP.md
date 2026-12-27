@@ -67,7 +67,26 @@ For intervals with at least 100 swaps, mean IRQ duration fell from 356.5 us (13 
 
 Use [toolbox option 10](../README.md#automatic-dsp-benchmark-on-windows) with 8255caf or another build supporting performance telemetry. Compare the same 24/96 track across builds. The local Windows tool uses Raw HID to set temporary controls and USB serial to record 12 stages, including automatic edits. It saves a local recovery snapshot and verifies restoration. No extra firmware interface is needed.
 
-Both durations, cancellation and unplug recovery have simulated coverage. Chrome and launcher shutdown were checked locally. The first real DAC run is pending. Confirm that live settings return, including unsaved edits, and check the reports before drawing conclusions about effect costs.
+Both durations, cancellation and unplug recovery have simulated coverage. Chrome and launcher shutdown were checked locally.
+
+The first hardware Full run (2026-12-28 02-13-59-109297, 8255caf, Windows USB 24/96) passed all 12 stages, 225 measured seconds. HID readback verified the original live settings after restoration. No measured stage reported clipping, transport errors, gaps over 2 ms or late DMA reloads. This checks digital processing and transport only.
+
+| Stage | Core 1 mean | IRQ mean / peak (us) |
+| --- | ---: | ---: |
+| Direct | 10.0% | 51.6 / 57 |
+| DSP baseline | 29.2% | 147.6 / 158 |
+| Ten-band PEQ | 49.0% | 246.9 / 258 |
+| Bass | 32.5% | 164.9 / 176 |
+| Width | 29.8% | 151.5 / 162 |
+| Crossfeed | 31.0% | 156.8 / 167 |
+| Balance | 29.3% | 149.5 / 160 |
+| Limiter | 32.3% | 163.6 / 174 |
+| Full DSP | 56.3% | 283.7 / 297 |
+| Gain sweep | 56.8% | 286.3 / 326 |
+| Filter changes | 56.5% | 284.6 / 317 |
+| EQ bypass switching | 47.1% | 237.7 / 371 |
+
+Gain, filter and bypass stages recorded 1,925, 482 and 58 swaps. Two excluded setup windows entering DSP baseline and PEQ reached 427 us, leaving 73 us against the 500 us budget. The 485 us boot peak predates the stages. Profile those changes and the 96 us mean difference between Direct and DSP baseline before changing more algorithms. Baseline retains delay, sample conversion and DSP comparison. Individual stage costs are not necessarily additive.
 
 ## V1 checkpoint, 2026-12-24
 
