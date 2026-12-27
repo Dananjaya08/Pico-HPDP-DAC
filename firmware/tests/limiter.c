@@ -47,12 +47,45 @@ static void check_sustained_tone(unsigned rate, unsigned hz)
     assert(residual < 0.0001);
 }
 
+static void compare_blocks(unsigned rate)
+{
+    enum { blocks = 256, n = 48 };
+    static peq_stereo_t reference[blocks][n];
+    uint16_t meter[blocks];
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        limiter_reset(rate);
+        for (unsigned b = 0; b < blocks; ++b) {
+            peq_stereo_t x[n];
+            limiter_begin_block(b % 32 < 26);
+            for (unsigned i = 0; i < n; ++i) {
+                x[i].l = i == b % n && b % 32 == 6 ? -1.5f : 0.25f;
+                x[i].r = i == n-1 && b % 32 == 31 ? 2.0f : -0.125f;
+            }
+            if (pass) limiter_process_block(x, n);
+            for (unsigned i = 0; i < n; ++i) {
+                if (!pass) {
+                    limiter_process(&x[i].l, &x[i].r);
+                    reference[b][i] = x[i];
+                } else {
+                    assert(reference[b][i].l == x[i].l);
+                    assert(reference[b][i].r == x[i].r);
+                }
+            }
+            uint16_t reduction = limiter_take_reduction_cdb();
+            if (!pass) meter[b] = reduction;
+            else assert(meter[b] == reduction);
+        }
+    }
+    limiter_begin_block(true);
+}
+
 int main(void)
 {
     assert(limiter_get_enabled());
     const unsigned rates[] = {44100, 48000, 88200, 96000};
     for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; ++r) {
         const unsigned rate = rates[r];
+        compare_blocks(rate);
         peq_init(rate);
         peq_begin_block();
         const uint32_t start = peq_clip_count();

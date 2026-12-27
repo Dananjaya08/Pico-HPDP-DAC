@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include "peq.h"
 #include <stdint.h>
 
 // Core 0 control and peak gain reduction readback.
@@ -17,3 +18,4 @@ static inline unsigned limiter_delay_frames(uint32_t rate)
 void limiter_reset(uint32_t rate);
 void limiter_begin_block(bool on);
 void limiter_process(float *left, float *right);
+void limiter_process_block(peq_stereo_t *audio, unsigned n);

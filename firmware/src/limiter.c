@@ -110,3 +110,38 @@ void limiter_process(float *left, float *right)
     *left = out.l * gain;
     *right = out.r * gain;
 }
+
+// At unity the delay still runs, including its detector history. Reuse
+// contiguous spans up to each detector boundary and resume the scalar
+// envelope at the very first over-ceiling input, before consuming it.
+void limiter_process_block(peq_stereo_t *audio, unsigned n)
+{
+    unsigned i = 0;
+    if (gain == 1.0f && !hold_left && attack_step == 0.0f) {
+        while (i < n && (!enabled || (previous_peak <= CEILING && current_peak <= CEILING))) {
+            const unsigned span = n - i < length - pos ? n - i : length - pos;
+            unsigned j = 0;
+            float high = current_peak;
+            for (; j < span; ++j) {
+                const float l = audio[i+j].l, r = audio[i+j].r;
+                const float peak = fmaxf(fabsf(l), fabsf(r));
+                if (enabled && peak > CEILING) break;
+                high = fmaxf(high, peak);
+                const frame_t out = delay[pos+j];
+                delay[pos+j] = (frame_t){l, r};
+                audio[i+j] = (peq_stereo_t){out.l, out.r};
+            }
+            current_peak = high;
+            i += j;
+            pos += j;
+            if (pos == length) {
+                pos = 0;
+                previous_peak = current_peak;
+                current_peak = 0.0f;
+            }
+            if (j < span) break;
+        }
+    }
+    for (; i < n; ++i)
+        limiter_process(&audio[i].l, &audio[i].r);
+}

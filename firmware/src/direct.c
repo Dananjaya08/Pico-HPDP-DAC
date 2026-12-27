@@ -99,12 +99,14 @@ void pack_stream_frame(const audio_frame_t *frame, uint32_t fade, uint32_t *dst)
 void pack_stream_block(const audio_frame_t *frames, i2s_audio_fade_t *fade, uint32_t *dst)
 {
     static peq_stereo_t audio[I2S_TONE_FRAMES_PER_DMA_BUFFER];
-    if (!bypass) peq_process_block(frames, audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+    if (!bypass) {
+        peq_process_block(frames, audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+        limiter_process_block(audio, I2S_TONE_FRAMES_PER_DMA_BUFFER);
+    }
     for (unsigned i = 0; i < I2S_TONE_FRAMES_PER_DMA_BUFFER; ++i) {
         direct_advance(fade);
         int32_t l = frames[i].left, r = frames[i].right;
         if (!bypass) {
-            limiter_process(&audio[i].l, &audio[i].r);
             l = peq_to_pcm24(audio[i].l);
             r = peq_to_pcm24(audio[i].r);
         }
