@@ -10,7 +10,7 @@ On 2026-12-27 the user accepted the OLED menu and confirmed the limiter and PCM 
 
 ### Next milestone, v1.2
 
-Reduce Core 1 processing time at 96 kHz. Compare identical ten-band DSP settings and rapid edits against v1.1.0. Record peak IRQ time, late DMA reloads, audio errors and average load. The 48-frame budget is 500 microseconds. Keep 15 bands for V2 and configurable logging for v1.5.
+Reduce Core 1 processing time at 96 kHz. Compare identical ten-band DSP settings and rapid edits against v1.1.0. Record peak IRQ time, late DMA reloads, audio errors and average load. The 48-frame budget is 500 microseconds. Keep expanded PEQ for V2 and configurable logging for v1.5.
 
 The first v1.2.0-dev candidate moves the fade checks outside the ten-band loop during steady playback and single-band coefficient ramps. A host comparison against d848e7e produced identical float output for 384,000 stereo frames across the four rates with edits, bypass and preset-like changes. The first hardware runs below establish steady playback stability. A matched timing comparison remains open.
 
@@ -154,9 +154,16 @@ Keep Pico HPDP DAC in firmware and tools until the branding change is approved. 
 - Integrate Now Playing into the Windows and Android companion apps. Send title, artist, playback state, elapsed time and duration over the existing 64-byte Raw HID EP2 pair shared with DSP control and telemetry. Keep media keys on EP5. No additional endpoint is planned.
 - Update OLED progress locally on Core 0 between host updates. Restore the home screen when metadata expires. Test Android media access during Mornye bit-perfect playback.
 - Once Now Playing and Direct Mode work, revisit the four-button layout and OLED menus. Make Direct Mode visible and distinguish it from EQ bypass. Keep volume and track controls accessible during playback. Make it easy to reach presets, PEQ and Lights, then return to the song. Check that incoming track changes never interrupt an edit and that navigation still works without a companion app.
-- Evaluate 15-band PEQ with all DSP active at 96 kHz. Measure peak DMA processing time during live changes as well as average CPU load. Keep V1 at ten bands and plan migration for saved presets.
+### V2 proposal - two EQ modules sharing 16 bands
+
+- Evaluate a flexible pool of 16 stereo bands in place of the proposed fixed 15-band EQ. Allow a single 16-band EQ or splits such as 8+8, 10+6 and 12+4. Keep V1 at ten bands.
+- Use PEQ 1 for headphone correction and PEQ 2 for personal tuning. Give each module independent bypass and preset selection. Bypassing a module should retain its settings. Reallocating bands should be an explicit choice.
+- Preserve existing ten-band presets as PEQ 1 with PEQ 2 off. The V1 slot has room for only 15 band records. Plan a versioned storage migration and controller support for the split before enabling saves.
+- Benchmark all 16 bands with full DSP at 96 kHz, including rapid edits and independent bypass changes. Check peak IRQ time against the 500 us deadline, late reloads and output continuity. CPU estimates remain unverified.
 
 ## V2.1 proposal - editable DSP chain
+
+Allow the two EQ modules to occupy separate positions. One example is crossfeed → PEQ 1 → stereo width → PEQ 2 → bass boost.
 
 - Let users drag effects into a different order in the companion app, including stereo width before or after PEQ. Save the order and individual effect switches with each preset. Older presets should retain the original order.
 - Keep the preamp first and limiter last by default. Preserve Direct Mode as a bypass of the entire chain.
