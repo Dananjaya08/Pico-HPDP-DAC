@@ -88,6 +88,17 @@ The first hardware Full run (2026-12-28 02-13-59-109297, 8255caf, Windows USB 24
 
 Gain, filter and bypass stages recorded 1,925, 482 and 58 swaps. Two excluded setup windows entering DSP baseline and PEQ reached 427 us, leaving 73 us against the 500 us budget. The 485 us boot peak predates the stages. Profile those changes and the 96 us mean difference between Direct and DSP baseline before changing more algorithms. Baseline retains delay, sample conversion and DSP comparison. Individual stage costs are not necessarily additive.
 
+#### Block processing candidates
+
+Benchmark in order against the 8255caf run above, using the same looping 24/96 track with the amplifier muted or disconnected. Keep setup-window peaks separate from measured stages. Check live settings restoration after each run.
+
+| Build | Change | Hardware status |
+| --- | --- | --- |
+| A ? 379dba1 | Skip settled identity bands and neutral spatial effects. Keep the limiter delay and detector running at unity gain. | Pending |
+| B ? c42daca | Build A plus block processing during preamp and EQ bypass ramps. Preserve the dry-frame filter reset. | Pending |
+
+Both passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
+
 ## V1 checkpoint, 2026-12-24
 
 Direct Mode and audio block safety are on **main**. The firmware, controller and launcher still use the Pico HPDP DAC name. The branding checklist below tracks the transition to Micin DAC.
