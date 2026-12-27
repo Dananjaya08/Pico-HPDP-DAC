@@ -672,18 +672,49 @@ void peq_process_float(int32_t in_l, int32_t in_r, float *left, float *right)
                  right_normalized + eq_wet_mix * (output_right - right_normalized), left, right);
 }
 
+// A ramp to unity can leave two samples of filter history. Only skip a
+// stable identity once both channels' delay registers are empty.
+static inline bool idle_band(unsigned i)
+{
+    const peq_coeff_t *c = &effective_coeffs[i];
+    const peq_state_t *st = &states[i];
+    return c->b0 == 1.0f && c->b1 == 0.0f && c->b2 == 0.0f &&
+           c->a1 == 0.0f && c->a2 == 0.0f &&
+           st->z1[0] == 0.0f && st->z1[1] == 0.0f &&
+           st->z2[0] == 0.0f && st->z2[1] == 0.0f;
+}
+
+static inline bool spatial_idle(void)
+{
+    return !bass_remaining && !width_remaining && !feed_remaining && !balance_remaining &&
+           bass_now == 0.0f && width_now == 1.0f && feed_now == 0.0f && balance_now == 0.0f;
+}
+
 // Core 1 only. Reuse the existing DMA block, with no extra playback delay.
 // Each band sees the same samples in the same order as the scalar path.
 void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned n)
 {
-    if (!block_enabled || eq_wet_mix != 1.0f || gain_remaining) {
+    const bool dry = !block_enabled && eq_wet_mix == 0.0f;
+    if (!dry && (!block_enabled || eq_wet_mix != 1.0f || gain_remaining)) {
         for (unsigned j = 0; j < n; ++j)
             peq_process_float(frames[j].left, frames[j].right, &out[j].l, &out[j].r);
         return;
     }
     for (unsigned j = 0; j < n; ++j) {
+        if (dry) {
+            advance_coefficients();
+            advance_gain();
+        }
         out[j].l = (float)frames[j].left * gain_now / PEQ_PCM_SCALE;
         out[j].r = (float)frames[j].right * gain_now / PEQ_PCM_SCALE;
+    }
+    const bool neutral = spatial_idle();
+    if (dry) {
+        if (!neutral) {
+            for (unsigned j = 0; j < n; ++j)
+                output_frame(out[j].l, out[j].r, &out[j].l, &out[j].r);
+        }
+        return;
     }
     for (unsigned i = 0; i < PEQ_BAND_COUNT; ++i) {
         if (fading_bands & (1u << i)) {
@@ -694,7 +725,7 @@ void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned 
                 advance_coefficients();
                 process_band(i, &out[j].l, &out[j].r);
             }
-        } else {
+        } else if (!idle_band(i)) {
             // Locals keep coefficients and delay state in registers on Cortex-M33.
             const peq_coeff_t c = effective_coeffs[i];
             peq_state_t state = states[i];
@@ -707,6 +738,8 @@ void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned 
         // Retain the scalar wet mix's float rounding even at unity.
         const float l = (float)frames[j].left * gain_now / PEQ_PCM_SCALE;
         const float r = (float)frames[j].right * gain_now / PEQ_PCM_SCALE;
-        output_frame(l + (out[j].l - l), r + (out[j].r - r), &out[j].l, &out[j].r);
+        out[j].l = l + (out[j].l - l);
+        out[j].r = r + (out[j].r - r);
+        if (!neutral) output_frame(out[j].l, out[j].r, &out[j].l, &out[j].r);
     }
 }
