@@ -129,6 +129,24 @@ Future discussion and implementation:
 - Native companion apps. Evaluate Android USB Host permission prompts after re-enumeration and direct PICOBOOT transfers without filesystem access. Discuss desktop packaging, update sources, image integrity, progress reporting and interrupted updates. Keep physical BOOTSEL recovery.
 - Automatic flashing and opening a drive programmatically remain out of scope for the current controller.
 
+#### Native Android control during exclusive playback
+
+Keep the existing [64-byte Raw HID protocol](USB_HID_PROTOCOL.md) as the first choice for the Android and Windows companion apps. It already covers EQ, DSP, presets, telemetry, Direct Mode, swap and remote BOOTSEL. Reuse it for future Now Playing messages if testing confirms adequate responsiveness. Leave UAC2 playback, media keys and diagnostic logging on their existing interfaces.
+
+The user adjusted EQ, filter and volume on a Snowsky Melody during exclusive Android playback. [FiiO documents desktop WebHID](https://www.fiio.com/newsinfo/895409.html) and [native Android control for Melody](https://www.fiio.com/newsinfo/1070239.html). The browser HID permission prompt establishes the desktop path only. The native app transport and simultaneous access on this DAC remain unverified.
+
+**Prototype on the Vivo V25e with Funtouch OS 14**
+
+1. Use the [Android USB Host API](https://developer.android.com/develop/connectivity/usb/host) to request permission and identify the vendor HID interface by its descriptors and endpoints. Claim only that interface. Use [UsbRequest](https://developer.android.com/reference/android/hardware/usb/UsbRequest) for interrupt OUT and IN. Leave the audio and consumer-control interfaces alone.
+2. Play 24/96 in exclusive mode with HiBy and Mornye separately. Test opening each player before and after the controller. Read GET_INFO and GET_STATUS, apply a small EQ cut, read the band back and restore it. Record player version, USB format, exclusive indicator, audible interruptions and permission prompts. Check UART for interface restarts and audio errors.
+3. Test live edits, preset recall, background telemetry, screen lock, switching players, unplug and reconnect. Check media buttons. Measure control latency before adding metadata traffic. A stable USB rate alone cannot establish bit accuracy.
+4. Test updates separately with playback stopped, exclusive mode released and the amplifier muted. After entering PICOBOOT the app must rediscover the USB device and may need new permission. Recheck the running revision and saved presets after flashing.
+
+**Alternatives for future discussion**
+
+- [WebUSB](https://developer.chrome.com/docs/capabilities/build-for-webusb) could speak PICOBOOT after reboot. Android browser entry from the running DAC would need a supported trigger. Check actual Windows driver binding and Android prompts before promising one-click operation.
+- An in-app updater could transport chunks over HID or a vendor interface. Investigate [RP2350 A/B boot support](https://www.raspberrypi.com/documentation/pico-sdk/runtime.html), validated images, first-boot confirmation, recovery after power loss and preset isolation before selecting a flash layout. No partition sizes have been committed. Keep physical ROM recovery available. SWD remains a separate development option.
+
 #### Future Direct Mode options
 
 Let users choose which processing stages remain active. Keep **Strict Direct** as the default with the current complete bypass and unchanged channel order. A proposed **Custom Direct** option could retain selected functions such as channel swap, balance or the limiter. Decide the exact list during design. Show active exceptions on the controller and OLED. Reserve the existing USB-to-DMA PCM equality verdict for Strict Direct. Test custom routing against its selected behavior. Warn before bypassing attenuation or limiting because output level can rise.
