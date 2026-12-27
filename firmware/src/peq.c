@@ -701,6 +701,41 @@ static inline bool idle_band(unsigned i)
            st->z2[0] == 0.0f && st->z2[1] == 0.0f;
 }
 
+// A preset can start ten fades together. Keep a band's state local until
+// the sample that changes its coefficients or completes the fade.
+static void fade_block(unsigned i, peq_stereo_t *out, unsigned n)
+{
+    unsigned j = 0;
+    const uint32_t bit = 1u << i;
+    while (j < n && (fading_bands & bit)) {
+        const bool down = (fading_out & bit) != 0;
+        float mix = band_mix[i];
+        const unsigned steps = (unsigned)((down ? mix : 1.0f - mix) * PEQ_TRANSITION_FRAMES);
+        if (steps > 1) {
+            const unsigned span = steps - 1 < n - j ? steps - 1 : n - j;
+            const float step = (down ? -1.0f : 1.0f) / PEQ_TRANSITION_FRAMES;
+            const peq_coeff_t c = effective_coeffs[i];
+            peq_state_t st = states[i];
+            const unsigned end = j + span;
+            for (; j < end; ++j) {
+                const float l = out[j].l, r = out[j].r;
+                mix += step;
+                biquad(&c, &st, &out[j].l, &out[j].r);
+                out[j].l = l + mix * (out[j].l - l);
+                out[j].r = r + mix * (out[j].r - r);
+            }
+            band_mix[i] = mix;
+            states[i] = st;
+        }
+        if (j < n) {
+            process_fading_band(i, &out[j].l, &out[j].r);
+            ++j;
+        }
+    }
+    for (; j < n; ++j)
+        process_band(i, &out[j].l, &out[j].r);
+}
+
 static inline bool spatial_idle(void)
 {
     return !bass_remaining && !width_remaining && !feed_remaining && !balance_remaining &&
@@ -734,8 +769,7 @@ void peq_process_block(const audio_frame_t *frames, peq_stereo_t *out, unsigned 
     const bool neutral = spatial_idle();
     for (unsigned i = 0; wet && i < PEQ_BAND_COUNT; ++i) {
         if (fading_bands & (1u << i)) {
-            for (unsigned j = 0; j < wet; ++j)
-                process_fading_band(i, &out[j].l, &out[j].r);
+            fade_block(i, out, wet);
         } else if (transition_frames_left && i == ramp_band) {
             for (unsigned j = 0; j < wet; ++j) {
                 advance_coefficients();
