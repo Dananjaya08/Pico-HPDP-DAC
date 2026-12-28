@@ -631,7 +631,8 @@ def menu():
   8   Latest test report
 
   BUILD
-  9   Build firmware (Windows x64, downloads missing tools)
+  9   Build standalone firmware (Windows x64)
+  11  Build experimental A/B loader and application
 
   0   Exit
 """)
@@ -647,6 +648,10 @@ def menu():
                 controller = TOOLS / "Controller" / "peq_controller.py"
                 subprocess.Popen([sys.executable, str(controller)],
                                  creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif choice == "11":
+                builder = TOOLS / "Tests" / "build_ab.py"
+                if subprocess.run([sys.executable, "-u", str(builder)]).returncode == 0:
+                    os.startfile(TOOLS / "Firmware" / "AB")
             elif choice == "9":
                 builder = TOOLS / "Tests" / "build_firmware.py"
                 result = subprocess.run([sys.executable, "-u", str(builder)])

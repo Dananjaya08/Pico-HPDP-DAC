@@ -15,6 +15,12 @@ typedef struct {
 static inline bool boot_request_valid(const uint8_t in[64])
 {
     static const uint8_t marker[60] = "BOOTSEL";
+#ifdef DAC_AB
+    if (in[3] == 2) {
+        static const uint8_t update[60] = "DACUPDATE";
+        return in[0] == 1 && in[1] == HID_BOOTSEL && !memcmp(in+4,update,sizeof update);
+    }
+#endif
     return in[0] == 1 && in[1] == HID_BOOTSEL && in[3] <= 1 &&
            memcmp(in + 4, marker, sizeof marker) == 0;
 }

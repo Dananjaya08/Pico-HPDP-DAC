@@ -132,6 +132,7 @@ dialog form{display:flex;flex-wrap:wrap;gap:8px}
   </details>
   <details><summary>Firmware update</summary>
     <p>Save any edits you want to keep. Open BOOTSEL to copy a compatible UF2 to the RP2350 drive. This controller does not write to your drive.</p>
+    <p><a style="color:inherit" href="update.html">Open experimental A/B updater (.bin)</a> &middot; Requires the separate loader.</p>
     <button id="bootOpen" disabled>Enter BOOTSEL...</button>
     <p id="bootMessage" role="status">Connect a DAC with remote BOOTSEL support.</p>
   </details>
@@ -557,7 +558,8 @@ async function loadState(){
   directSupported=info[23]===1;
   showDirect(directSupported?info[24]:0);
   setWidth(info[12],info[13]);setFeed(info[14],info[15]);setBass(info[16],info[17]);
-  configureBoot(info[27]===1);
+  configureBoot(info[27]===1 && !info[28]);
+  if(info[28]===1)bootMessage.textContent="Slot "+(info[29]?"B":"A")+" active. Use the A/B updater for this DAC.";
   configureSwap(info[25]===1,info[26]);
   setBalance(info[20],info[21]);configureLimiter(info[18],info[19]);
   preamp.disabled=unity.disabled=!info[9];

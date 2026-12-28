@@ -1,0 +1,54 @@
+# A/B firmware updater
+
+Experimental branch for the Waveshare RP2350-Plus 16 MB only. The standalone build still works independently. The new loader replaces that firmware during the first install. No audio is available until an application has booted successfully. The old standalone image does not automatically become slot A.
+
+## Before you start
+
+- Export any important presets and keep a working standalone UF2 outside the AB folder. The previous remote BOOTSEL build is a suitable fallback.
+- Connect only one DAC. Use a reliable USB data connection. Stop all audio, disable WASAPI or USB exclusive access, close monitors and other controllers, and mute or disconnect the amplifier. Keep it muted through all resets.
+- Use trusted local builds. CRC32 detects accidental damage. Anyone with access to the updater HID interface can install an unsigned application. This prototype has no signing, hardware write protection or production USB identifiers. Do not distribute it as a commercial updater.
+
+## First install
+
+1. Toolbox option **11** builds two files under `tools/Firmware/AB`. Option **9** is the original standalone firmware. Installing a standalone UF2 replaces the A/B loader.
+2. Enter physical BOOTSEL or use the existing controller's **Enter BOOTSEL** command on a standalone build. Copy `Install-loader-<revision>.uf2` to the RP2350 drive. This is the only UF2 for A/B setup. The board should now appear as **Pico HPDP DAC Updater**.
+3. Open toolbox option **1** in Chrome or Edge, hard refresh and expand **Firmware update**. Open the A/B updater. Leave the local server running. Select `Application-<revision>.bin`. Use the packaged file under AB, never the raw CMake binary. Confirm the audio precautions and select the updater.
+4. Wait for upload, readback, a silent trial boot and a second restart. If the browser has no permission for the newly connected application, use **Verify running build** to select the DAC. Check the slot and build. Reconnect the controller and check the OLED Git revision, preset names and volume before unmuting.
+
+## Subsequent updates
+
+Use the same updater and select the new application package. Choose the DAC. The app requests the updater over Raw HID after checking for pending preset writes. Grant the browser permission for the updater if requested. Transfer, slot selection, CRC checks, flash readback and restart are automatic. The browser may require another device selection when the USB identity changes. No drive access is needed for these updates.
+
+## Recovery
+
+- Before the first successful trial, failure returns to the HID updater. Send a known-good package.
+- A failed trial with a valid previous image falls back on reset or watchdog expiry. If the app boots but sounds wrong after confirmation, reinstall a known-good package. The startup test cannot detect every DSP fault.
+- Hold **BACK** (GP13) while tapping **RESET** to force the updater. Release BACK before starting an upload. With no working app or updater, hold **BOOT**, tap RESET, then release BOOT. Copy the known-good standalone UF2 to the ROM drive. Reinstalling the loader later can rediscover old slots.
+- If the browser loses a reply, check the running build or reconnect to the updater. Never deliberately unplug during erase or programming.
+
+## Flash and boot contract
+
+All addresses are offsets into 16 MiB flash. The loader is linked at offset zero. The application is a normal secure Arm image built with the SDK copy-to-RAM layout. The loader uses [rom_chain_image](https://www.raspberrypi.com/documentation/pico-sdk/runtime.html) to map one 256 KiB launch window. The application restores the last QMI aperture for preset reads.
+
+| Region | Offset | Size |
+| --- | --- | --- |
+| Slot A journal | 0x0ff000 | 4 KiB |
+| Slot A image | 0x100000 | 256 KiB |
+| Slot B journal | 0x2ff000 | 4 KiB |
+| Slot B image | 0x300000 | 256 KiB |
+| Reserved E10 workaround sector | 0xfef000 | 4 KiB |
+| Existing preset ring | 0xff0000 | 64 KiB |
+
+The receiver stages the package in SRAM. Only after validating its size and CRC does it erase the inactive journal, then erase, program and compare each image sector. It writes the manifest last. The host never chooses an address. Boot scans both images and chooses the latest valid confirmed generation. An untried newer candidate gets one attempt. Separate journal pages record manifest, trial spent and confirmation, each with the same checked record.
+
+Before launching the candidate the loader records the attempt and starts an eight-second watchdog. The silent trial requires USB configuration and two consecutive approximately one-second windows with 800 to 2200 DMA blocks and no late reloads. It disables UI edits and preset saves. On success the app requests a reset with the slot and manifest CRC in watchdog scratch. The single-core loader rechecks the image and writes confirmation. On failure the previous confirmed image stays eligible. This is startup recovery with a custom journal, independent of the ROM's partition-table A/B scheme.
+
+## Evidence and remaining hardware tests
+
+Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tests/ab_slots.c` with a C11 compiler, then pass the same package to the executable. They simulate WebHID transfers and flash faults. They do not exercise the RP2350 ROM, USB enumeration or real watchdog.
+
+- [ ] Install the loader, verify initial updater enumeration, then confirm A boots and the existing preset ring reads correctly.
+- [ ] Upload a second build through the app. Verify B, the reported CRC and the OLED Git revision. Repeat for A.
+- [ ] Check forced updater entry with BACK and physical ROM recovery with BOOT.
+- [ ] With a confirmed fallback and a spare test board, check a controlled failing trial and record the restored version. Keep real power interruption tests off the daily DAC.
+- [ ] Verify actual playback, preset saves, and reboot persistence on both slots before merging.

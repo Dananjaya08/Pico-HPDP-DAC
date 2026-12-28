@@ -115,9 +115,13 @@ C showed no underruns, overruns, TX stalls, unexpected packets, late DMA reloads
 
 All three passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
 
-#### Input swap experiment and updater proposal
+#### Channel swap and A/B updater
 
-The input-swap branch starts at the benchmark candidate. Test an asymmetric stereo signal with normal and exchanged inputs, EQ bypass, hard-left balance and Direct Mode. Compare Core 1 load with swap on and off at 96 kHz. Hardware timing is pending.
+The user confirmed channel swap working on hardware on 2026-12-28. Its incremental CPU cost has not been measured separately.
+
+The [A/B updater prototype](AB-UPDATES.md) separates the installation UF2 from the application package. Host simulations cover slot selection, interrupted programming and package transfer. Hardware verification is pending. Keep the standalone build and ROM recovery available.
+
+After the A/B hardware checks, revisit Windows stream restarts with Spotify in Windows shared mode at a fixed DAC format and WASAPI Exclusive off. Record USB interface changes separately from DSP load. Then revisit v1.2 release readiness, the native Android proof of concept and configurable Direct Mode.
 
 #### Remote BOOTSEL and future firmware updates
 
@@ -127,7 +131,7 @@ Future discussion and implementation:
 
 - Windows toolbox. Validate the board, image family and reserved preset region. Use PICOBOOT-only entry and [picotool](https://github.com/raspberrypi/picotool) to program and verify a selected UF2. Reconnect and verify the running Git revision. Support authorized build, flash and benchmark sessions with the amplifier muted.
 - Native companion apps. Evaluate Android USB Host permission prompts after re-enumeration and direct PICOBOOT transfers without filesystem access. Discuss desktop packaging, update sources, image integrity, progress reporting and interrupted updates. Keep physical BOOTSEL recovery.
-- Automatic flashing and opening a drive programmatically remain out of scope for the current controller.
+- The experimental A/B path now programs the inactive slot through a separate HID loader. The existing ROM BOOTSEL path still supports manual UF2 recovery.
 
 #### Native Android control during exclusive playback
 

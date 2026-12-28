@@ -82,6 +82,10 @@ Install Python 3.12 or newer, then double-click [00 - START HERE - DAC Tests.cmd
 - `document` contains the roadmap, checklist, protocol and references. `document/history` holds early evaluations.
 - `archive` is local only. It holds the original projects, reference screenshots and camera files.
 
+## Experimental A/B updater
+
+For the 16 MB Waveshare board, toolbox option **11** builds a dedicated loader UF2 and a separate application package. The first install replaces the standalone firmware. Read [installation, recovery and test status](document/AB-UPDATES.md) before flashing. Keep a standalone UF2 for recovery.
+
 ## Build and flash
 
 ### Windows x64 toolbox build

@@ -16,6 +16,9 @@
 #include "pico/time.h"
 #include "pico/bootrom.h"
 #include "remote_boot.h"
+#ifdef DAC_AB
+#include "ab/app.h"
+#endif
 #include "system_monitor.h"
 #include "tusb.h"
 #include "usb_descriptors.h"
@@ -831,6 +834,13 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[25] = 1u; // Input swap supported
         out[26] = peq_get_swap();
         out[27] = 1u; // Remote BOOTSEL v1
+#ifdef DAC_AB
+        if (watchdog_hw->scratch[0]-AB_NORMAL<2u) {
+            out[28] = 1u;
+            out[29] = watchdog_hw->scratch[0]-AB_NORMAL;
+            hid_u32_put(&out[30],watchdog_hw->scratch[2]);
+        }
+#endif
         return;
     case 0x02u: { /* GET_BAND */
         peq_band_t band;
@@ -971,8 +981,12 @@ bool usb_device_hid_task(void)
             boot.phase = BOOT_DRAIN;
             boot.since = now;
         }
-        if (boot.phase == BOOT_DRAIN && now - boot.since >= BOOT_DRAIN_US)
+        if (boot.phase == BOOT_DRAIN && now - boot.since >= BOOT_DRAIN_US) {
+#ifdef DAC_AB
+            if (boot.mask==2) ab_reset(AB_ENTER);
+#endif
             reset_usb_boot(0, boot.mask);
+        }
         return boot.phase != BOOT_IDLE;
     }
     // Always release a media key, even if the UI changes screens.

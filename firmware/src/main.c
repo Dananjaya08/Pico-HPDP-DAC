@@ -20,6 +20,9 @@
 #include "direct.h"
 #include "presets.h"
 #include "system_monitor.h"
+#ifdef DAC_AB
+#include "ab/app.h"
+#endif
 
 #ifndef FW_GIT_SHA
 #define FW_GIT_SHA "unknown"
@@ -36,6 +39,13 @@ static bool core0_poll_timer_callback(repeating_timer_t *timer)
 
 int main(void)
 {
+#ifdef DAC_AB
+    ab_start();
+    const bool trial = ab_is_trial();
+    if (trial) i2s_request_boot_silence();
+#else
+    const bool trial = false;
+#endif
     debug_uart_init();
     usb_device_logf("Pico HPDP UART0 TX GP0 115200 8N1 fw=%s\r\n", FW_GIT_SHA);
     debug_uart_poll();
@@ -111,7 +121,7 @@ int main(void)
         tud_task();
         debug_uart_poll();
         usb_device_cdc_task();
-        if (usb_device_hid_task()) continue;
+        if (!trial && usb_device_hid_task()) continue;
         usb_us += time_us_32() - work_started_us;
         if (i2s_started) {
             const uint32_t applied_rate_hz = i2s_tone_sample_rate_hz();
@@ -124,11 +134,13 @@ int main(void)
         }
 
         const uint64_t now_us = time_us_64();
-        buttons_poll(now_us);
-        oled_ui_update(now_us, buttons_take_pressed_mask());
+        if (!trial) {
+            buttons_poll(now_us);
+            oled_ui_update(now_us, buttons_take_pressed_mask());
+        }
         peq_publish_core0();
         static uint64_t save_started;
-        enum preset_event event = presets_poll(now_us);
+        enum preset_event event = trial ? SAVE_NONE : presets_poll(now_us);
         if (event == SAVE_STARTED) save_started = now_us;
         if (event == SAVE_VERIFIED || event == SAVE_FAILED) {
             usb_device_logf("preset_write=%s elapsed_us=%u pcm_bits=%u\r\n",
@@ -229,6 +241,9 @@ int main(void)
                 const uint32_t blocks_per_second =
                     stats.dma_blocks - previous_dma_blocks;
                 previous_dma_blocks = stats.dma_blocks;
+#ifdef DAC_AB
+                ab_check_health(tud_mounted(), blocks_per_second, stats.dma_late);
+#endif
                 last_tone_active = stats.tone_active;
                 usb_device_logf(
                     "i2s_rate=%" PRIu32 " Hz"

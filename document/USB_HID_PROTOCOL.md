@@ -27,6 +27,20 @@ The reply uses opcode `0xA0`. Byte 3 is 0 on acceptance, 1 on malformed input or
 
 The marker protects against accidental commands only. Any client with Raw HID access can request a reboot. The web controller always requests mode 0. Physical BOOT plus RESET still provides recovery.
 
+## Experimental A/B updates
+
+Only slot applications advertise GET_INFO byte 28 equal to 1. Byte 29 is the confirmed slot (0 or 1), bytes 30 to 33 are the running payload CRC32, little-endian. The A/B controller sends opcode 0x20, mode 2 and ASCII `DACUPDATE` at byte 4, zero padded. This mode requests the custom loader after the acknowledgement and fade. The two existing ROM modes retain their meanings.
+
+The loader uses a separate local HID identity CAFE:DACD with usage page FF00, 64-byte reports and no report ID. Requests contain AB hex, command, sequence, data length, uint32 LE byte offset, then up to 56 bytes of data. Replies echo bytes 0 to 2, followed by status (zero for success) and total bytes received at offset 4.
+
+1. Identify returns ASCII HPDPAB01 at offset 8 and confirmed slot at 16 (2 means none).
+2. Begin takes a 32-byte header at byte 8. Format is HPDPAB01, uint32 LE payload size, uint32 LE payload CRC32, 12-byte zero-padded revision, then uint32 LE CRC32 of the first 28 bytes.
+3. Write accepts only the next contiguous offset. The entire payload is staged in SRAM.
+4. Finish requires the exact final offset and no data. It verifies the payload, installs to the inactive slot and reboots for trial.
+5. Restart without upload requires an existing confirmed slot and no data.
+
+See [A/B update instructions](AB-UPDATES.md) for trust assumptions, recovery and pending board tests.
+
 ## Command packets
 
 | Byte(s) | Meaning |

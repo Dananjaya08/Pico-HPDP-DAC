@@ -14,6 +14,13 @@ int main(void)
     assert(boot_request_valid(in));
     in[3] = 2;
     assert(!boot_request_valid(in));
+#ifdef DAC_AB
+    uint8_t request[64]={1,HID_BOOTSEL,7,2};
+    memcpy(request+4,"DACUPDATE",9);
+    assert(boot_request_valid(request));
+    request[12]^=1;
+    assert(!boot_request_valid(request));
+#endif
     in[3] = 0;
     for (unsigned i = 0; i < 64; ++i) {
         if (i == 2 || i == 3) continue;

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Firmware update | Pico HPDP DAC</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:36px 18px;max-width:670px;background:#111214;color:#f3f3f3;font:16px/1.5 system-ui}
+header,small{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#c9c9cd}header{display:flex;justify-content:space-between}
+a{color:#ffc0b6}h1{font-size:30px;margin:.7em 0 0}p{color:#cfcfd3;margin:.6em 0 1em}
+section{border:1px solid #3e4045;border-radius:14px;background:#1c1d21;padding:20px;margin:20px 0}
+button,input::file-selector-button{font:inherit;padding:10px 15px;background:#36373c;border:0;border-radius:7px;color:white;cursor:pointer}
+input[type=file]{width:100%;margin:10px 0;font-size:14px}input[type=checkbox]{accent-color:#ed614c}
+button{margin:12px 4px 0 0}button:disabled{opacity:.45;cursor:default}#start{background:#c6402f;font-weight:600}
+progress{width:100%;accent-color:#ed614c}label{display:block;margin-top:12px}b{color:#ffb5a9}summary{cursor:pointer}
+</style>
+<header>Pico HPDP DAC <a href="peq_controller.html">Back to controller</a></header>
+<h1>Firmware update</h1>
+<p>Experimental A/B updater for the Waveshare RP2350-Plus 16 MB. Connect only one DAC. Close other controllers and monitors.</p>
+<details><summary>First install or recovery</summary>
+<p>Back up your presets. Install the loader UF2 once using BOOTSEL. This replaces the standalone firmware. Until the first app passes its trial there is no previous slot to restore.</p>
+<p>With the loader installed, hold BACK while tapping RESET to open the updater. Release BACK before installing. Physical BOOT + RESET still opens the ROM drive.</p></details>
+<section>
+<small>Application package</small>
+<input type="file" id="file" aria-label="Application binary" accept=".bin">
+<output id="build"></output>
+<p><b>Before restarting</b> save edits, stop all audio, disable WASAPI Exclusive or USB exclusive access and mute or disconnect the amplifier. Keep USB connected through both restarts.</p>
+<label><input type="checkbox" id="safe"> Audio is stopped, the amp is muted and I trust this file.</label>
+<button id="start" disabled>Select device and install</button>
+<button id="verify" disabled>Verify running build</button>
+</section>
+<progress id="progress" aria-label="Update progress" max="1" value="0"></progress>
+<p id="message" role="status">Choose an Application .bin from tools/Firmware/AB.</p>
+<script src="ab_update.js"></script>
+</html>
