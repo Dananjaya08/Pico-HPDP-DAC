@@ -633,7 +633,7 @@ def menu():
   BUILD
   9   Build standalone firmware (Windows x64)
   11  Build experimental A/B loader and application
-  12  Install A/B application via USB HID (loader mode)
+  12  Install A/B application via USB HID (automatic loader entry)
 
   0   Exit
 """)

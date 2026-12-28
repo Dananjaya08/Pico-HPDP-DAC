@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Install an A/B package from an already running HPDP bootloader."""
+"""Install an A/B package via the HPDP application or bootloader."""
+import argparse
 from contextlib import contextmanager
 from pathlib import Path
 import re
@@ -25,15 +26,21 @@ def package(raw):
     return build.decode(), crc
 
 
-@contextmanager
-def connect(pid):
+def detect(pid=None):
     import hid
     devices = [d for d in hid.enumerate(0xcafe, 0)
                if d["product_id"] in (APP, LOADER) and d["usage_page"] == 0xff00]
-    if len(devices) != 1 or devices[0]["product_id"] != pid:
+    if len(devices) != 1 or (pid is not None and devices[0]["product_id"] != pid):
         raise OSError("Connect one DAC in the requested mode")
+    return devices[0]
+
+
+@contextmanager
+def connect(pid):
+    import hid
+    device = detect(pid)
     dev = hid.device()
-    dev.open_path(devices[0]["path"])
+    dev.open_path(device["path"])
     try:
         yield dev
     finally:
@@ -82,6 +89,47 @@ class Link:
         self.query(4, offset=len(image))
 
 
+def running(link):
+    info = link.query(1, app=True)
+    if info[28] != 1 or info[29] > 1:
+        raise ValueError("This application does not report a confirmed A/B slot")
+    return info[29], int.from_bytes(info[30:34], "little")
+
+
+def snapshot(link):
+    status = link.query(5, app=True)
+    if status[18] & 7:
+        raise ValueError("Save pending, storage error or unsaved edits. Resolve before updating")
+    info = link.query(1, app=True)
+    names = tuple(link.query(0x10, bytes([i]), app=True)[8:24] for i in range(info[22]))
+    bands = tuple(link.query(2, bytes([i]), app=True)[9:19] for i in range(10))
+    end = link.query(5, app=True)
+    if status[17:20] != end[17:20]:
+        raise ValueError("Settings changed during read")
+    # Exclude sample rate, volatile Direct and channel swap.
+    return status[17], names, info[4:5] + info[10:22], bands
+
+
+def enter_loader(link, expected):
+    if running(link) != expected:
+        raise ValueError("Running firmware changed")
+    before = snapshot(link)
+    if link.query(0x20, b"\x02DACUPDATE", app=True)[4] != 2:
+        raise OSError("Loader entry not acknowledged")
+    return before
+
+
+def wait_loader():
+    for _ in range(60):
+        time.sleep(.25)
+        try:
+            detect(LOADER)
+            return
+        except OSError:
+            pass
+    raise OSError("Loader did not reconnect. No package sent")
+
+
 def verify(slot, crc):
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -98,13 +146,25 @@ def verify(slot, crc):
 
 
 def main():
-    with connect(LOADER) as dev:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--install", nargs="?", const="", metavar="PACKAGE")
+    args = parser.parse_args()
+    pid = detect()["product_id"]
+    with connect(pid) as dev:
         link = Link(dev)
-        good = link.identify()
-        print("HPDPAB01 connected.", ("Confirmed A", "Confirmed B", "No confirmed app")[good])
-        if sys.argv[1:] != ["--install"]:
-            return
-        files = sorted((HERE.parent / "Firmware" / "AB").glob("Application-*.bin"))
+        if pid == APP:
+            good, current = running(link)
+            print(f"Running slot {'AB'[good]}, CRC {current:08X}")
+        else:
+            good = link.identify()
+            print("HPDPAB01 connected.", ("Confirmed A", "Confirmed B", "No confirmed app")[good])
+    if args.install is None:
+        return
+    if args.install:
+        path = Path(args.install)
+    else:
+        files = sorted((HERE.parent / "Firmware" / "AB").glob("Application-*.bin"),
+                       key=lambda f: f.stat().st_mtime, reverse=True)
         if not files:
             raise ValueError("No Application .bin found in tools/Firmware/AB")
         for i, path in enumerate(files, 1):
@@ -112,17 +172,31 @@ def main():
         index = int(input("Select package number [1]: ") or "1")
         if not 1 <= index <= len(files):
             raise ValueError("Invalid selection")
-        raw = files[index-1].read_bytes()
-        build, crc = package(raw)
-        slot = int(good == 0)
-        print(f"Build {build}, CRC {crc:08x}, target slot {'AB'[slot]}")
-        print("Trust only local builds. Stop audio, disable exclusive access, mute or disconnect amp.")
-        print("Release BACK and close other controllers. Keep USB connected.")
-        if input("Type INSTALL to proceed, Enter to cancel: ").strip() != "INSTALL":
-            return
-        link.install(raw, good)
+        path = files[index-1]
+    raw = path.read_bytes()
+    build, crc = package(raw)
+    slot = int(good == 0)
+    print(f"Build {build}, CRC {crc:08X}, target slot {'AB'[slot]}")
+    print("Trust only local builds. Save edits, stop audio, disable exclusive access, mute or disconnect amp.")
+    print("Release BACK and close other controllers. Keep only this DAC connected.")
+    if input("Type INSTALL to proceed, Enter to cancel: ").strip() != "INSTALL":
+        return
+    before = None
+    if pid == APP:
+        with connect(APP) as dev:
+            before = enter_loader(Link(dev), (good, current))
+        print("Waiting for HID loader...")
+        wait_loader()
+    with connect(LOADER) as dev:
+        Link(dev).install(raw, good)
     verify(slot, crc)
     print(f"Verified {build} in slot {'AB'[slot]}. Check volume before unmuting.")
+    if before is not None:
+        with connect(APP) as dev:
+            after = snapshot(Link(dev))
+        if before != after:
+            raise ValueError("Firmware verified but preset comparison failed. Check settings")
+        print(f"Matched {len(after[1])} preset names, active ID {after[0]}, DSP and ten bands.")
 
 
 if __name__ == "__main__":

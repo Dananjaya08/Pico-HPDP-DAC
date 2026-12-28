@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import struct
 import unittest
+from unittest.mock import Mock, patch
+from ab_install import enter_loader, verify
 from ab_install import Link, MAGIC, package, crc32
 
 
@@ -46,6 +48,39 @@ class InstallTest(unittest.TestCase):
         with self.assertRaises(OSError):
             Link(dev).install(self.raw, 2)
         self.assertNotIn(4, dev.commands)
+
+    def test_entry(self):
+        for flags in (0, 1, 2, 4):
+            link = Mock()
+            def reply(cmd, data=b"", app=False):
+                self.assertTrue(app)
+                packet = bytearray(64)
+                if cmd == 1:
+                    packet[28:34] = struct.pack("<BBI", 1, 1, 42)
+                    packet[22] = 18
+                elif cmd == 5:
+                    packet[18] = flags
+                elif cmd == 0x20:
+                    self.assertEqual(data, bytes([2])+b"DACUPDATE")
+                    packet[4] = 2
+                return bytes(packet)
+            link.query.side_effect = reply
+            if flags:
+                with self.assertRaises(ValueError):
+                    enter_loader(link, (1,42))
+            else:
+                enter_loader(link, (1,42))
+            self.assertEqual(sum(c.args[0] == 0x20 for c in link.query.call_args_list), int(not flags))
+
+    @patch("ab_install.time.sleep")
+    @patch("ab_install.connect")
+    @patch("ab_install.Link")
+    def test_rollback(self, link, connect, sleep):
+        link.return_value.query.return_value = bytes(28)+struct.pack("<BBI",1,1,42)
+        verify(1,42)
+        for expected in [(0,42),(1,43)]:
+            with self.assertRaises(ValueError):
+                verify(*expected)
 
     def test_bad_file(self):
         for i in (0, 20, 31, 32, -1):
