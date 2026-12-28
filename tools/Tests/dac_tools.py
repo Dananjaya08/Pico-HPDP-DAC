@@ -623,6 +623,7 @@ def menu():
   2   Windows / USB playback and logs
   3   Android / UART playback and logs
   10  DSP benchmark (local web app, Exit closes toolbox)
+  13  HID load sample (30 readings, works with logs off)
 
   FIND FILES
   4   All reports (USB and UART)
@@ -650,6 +651,8 @@ def menu():
                 controller = TOOLS / "Controller" / "peq_controller.py"
                 subprocess.Popen([sys.executable, str(controller)],
                                  creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif choice == "13":
+                subprocess.run([sys.executable, "-u", str(TOOLS / "Tests" / "hid_load.py")])
             elif choice == "12":
                 subprocess.run([sys.executable, "-u", str(TOOLS / "Tests" / "ab_install.py"), "--install"])
             elif choice == "11":

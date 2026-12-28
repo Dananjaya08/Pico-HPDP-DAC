@@ -58,8 +58,11 @@ Before launching the candidate the loader records the attempt and starts an eigh
 Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tests/ab_slots.c` with a C11 compiler, then pass the same package to the executable. They simulate WebHID transfers and flash faults. They do not exercise the RP2350 ROM, USB enumeration or real watchdog.
 
 - [x] Native HID installation confirmed. The running app reported slot A with CRC `BDD2A0F8`, matching build `89609f3`. Chrome initially listed no loader.
-- [ ] Verify the existing preset ring reads correctly after migration.
-- [ ] Use **Check connection** on the updater to record the running slot and CRC. Upload a different application package through the browser. Verify B, compare its CRC with the selected package and check **Menu > Info** for the Git revision and slot. Repeat for A. Earlier builds including `89609f3` display only the revision. A successful swap alone does not test failure recovery.
+- [x] On 2026-12-28 the automatic native installer switched B (67e4d1b, CRC 3A14E04C) to A (2e334e1, CRC 5C09FD1F) with no physical loader entry. GET_INFO verified the target CRC and slot. All 18 names, active preset 7, its ten band records and DSP settings matched. COM14 resumed reports.
+- [ ] Check the contents of inactive custom presets separately.
+- [x] User confirmed browser update A to B on 67e4d1b. Native GET_INFO subsequently confirmed B and its CRC.
+
+For a browser retest, use **Check connection** on the updater to record the running slot and CRC. Upload a different application package through the browser. Verify B, compare its CRC with the selected package and check **Menu > Info** for the Git revision and slot. Repeat for A. Earlier builds including `89609f3` display only the revision. A successful swap alone does not test failure recovery.
 - [ ] Check forced updater entry with BACK and physical ROM recovery with BOOT.
 - [ ] With a confirmed fallback and a spare test board, check a controlled failing trial and record the restored version. Keep real power interruption tests off the daily DAC.
 - [ ] Verify actual playback, preset saves, and reboot persistence on both slots before merging.

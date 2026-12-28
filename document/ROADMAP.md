@@ -119,7 +119,7 @@ All three passed the ten host suites and matched the 8255caf host trace across e
 
 The user confirmed channel swap working on hardware on 2026-12-28. Its incremental CPU cost has not been measured separately.
 
-The [A/B updater prototype](AB-UPDATES.md) separates the installation UF2 from the application package. Host simulations cover slot selection, interrupted programming and package transfer. The user installed A via native HID and then reported browser installation of 67e4d1b in B. GET_INFO confirmed slot B and CRC 3A14E04C. Reverse update and hardware rollback still need separate checks. Keep the standalone build and ROM recovery available.
+The [A/B updater prototype](AB-UPDATES.md) separates the installation UF2 from the application package. Host simulations cover slot selection, interrupted programming and package transfer. The user installed A via native HID and then reported browser installation of 67e4d1b in B. GET_INFO confirmed slot B and CRC 3A14E04C. Native automatic B to A succeeded on 2e334e1. Hardware rollback still needs a separate check. Keep the standalone build and ROM recovery available.
 
 After the A/B hardware checks, revisit Windows stream restarts with Spotify in Windows shared mode at a fixed DAC format and WASAPI Exclusive off. Record USB interface changes separately from DSP load. Then revisit v1.2 release readiness, the native Android proof of concept and configurable Direct Mode.
 
@@ -364,6 +364,8 @@ User slot 1 (ID 8) remained selected with 0 dB preamp and no reported pending, e
 ## V1.5 diagnostics plan
 
 The diagnostics branch adds **Menu > Debug**. UP or DOWN selects USB COM or UART GP0. OK toggles the selected log. BACK exits. Disable both for Normal mode. Each change applies immediately and shares the one-second settings save delay with Lights. Wait for Settings saved before unplugging. Existing banks default to both on. The first reserved byte of the version 1 bank stores disabled outputs without changing the bank size.
+
+Toolbox option **13** reads 30 load samples via HID and saves a report under `tools/Reports/HID`. Close other controllers. Run it once per log setting with the same audio format, DSP and COM port state. Compare reports with option 4. The load is rounded to whole percentages before sampling. Small differences can be measurement noise.
 
 Normal mode skips log formatting and queuing. USB audio, media keys, HID telemetry, the COM interface, trial health checks and PCM counters remain active. A few bytes already in transport can drain after switching off. Enable the matching log before starting serial tests or the DSP benchmark.
 
