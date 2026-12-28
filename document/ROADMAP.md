@@ -378,3 +378,4 @@ Normal mode skips log formatting and queuing. USB audio, media keys, HID telemet
 - [ ] Compare Core 0 at fixed 24/96 with both outputs enabled and disabled using HID.
 - [x] Controlled watchdog rollback on the project DAC. Slot B trial marker at 1.53 s, slot A restored and CRC verified at 9.58 s. See AB-UPDATES.md for coverage.
 - [ ] Retest Windows shared-mode stream restarts and finish the pending performance benchmark.
+- During the 2026-12-28 session the user had a Roblox AI data center game running in the background and heard a continuous hum even with Spotify muted. The game's output device was unverified. For the next Windows shared-mode test, close Roblox and other audio sources, check per-app routing in Volume Mixer and run Spotify alone first. Compare with the game running separately if needed. The rollback result is independent of this listening observation.
