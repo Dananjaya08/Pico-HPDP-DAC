@@ -55,6 +55,14 @@ The receiver stages the package in SRAM. Only after validating its size and CRC 
 
 Before launching the candidate the loader records the attempt and starts an eight-second watchdog. The silent trial requires USB configuration and two consecutive approximately one-second windows with 800 to 2200 DMA blocks and no late reloads. It disables UI edits and preset saves. On success the app requests a reset with the slot and manifest CRC in watchdog scratch. The single-core loader rechecks the image and writes confirmation. On failure the previous confirmed image stays eligible. This is startup recovery with a custom journal, independent of the ROM's partition-table A/B scheme.
 
+## Controlled rollback test
+
+Use a spare board with an already confirmed application when possible. This replaces the inactive slot, including any older fallback in it. Save edits and back up presets. Follow the muting and playback precautions above. Have the working application and physical BOOTSEL recovery available.
+
+1. Build with `python tools/Tests/build_ab.py --rollback-test`. The isolated build folder contains a .rollback package. Standard builds omit the test code. The regular installers reject the test marker.
+2. Run `python tools/Tests/rollback_trial.py` and confirm only after checking the displayed slots. The silent trial sends a dedicated HID marker instead of confirming. Allow the watchdog to expire without pressing buttons or disconnecting USB.
+3. The test requires the marker, return of the original slot and CRC, and a matching preset snapshot. A missing marker requires review even if the board recovered. The next successful normal update overwrites the spent trial. This procedure does not test a power interruption.
+
 ## Evidence and remaining hardware tests
 
 Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tests/ab_slots.c` with a C11 compiler, then pass the same package to the executable. They simulate WebHID transfers and flash faults. They do not exercise the RP2350 ROM, USB enumeration or real watchdog.

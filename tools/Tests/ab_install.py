@@ -218,6 +218,8 @@ def run(args):
         path = files[index-1]
     raw = path.read_bytes()
     build, crc = package(raw)
+    if b"HPDP-UNCONFIRMED-TRIAL" in raw:
+        raise ValueError("Refusing watchdog test image in normal installer")
     slot = int(good == 0)
     print(f"Build {build}, CRC {crc:08X}, target slot {'AB'[slot]}")
     print("Trust only local builds. Save edits, stop audio, disable exclusive access, mute or disconnect amp.")

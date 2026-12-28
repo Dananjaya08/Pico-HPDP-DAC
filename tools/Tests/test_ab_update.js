@@ -4,6 +4,7 @@ const fs=require("node:fs");
 const {parsePackage,transfer}=require("../Controller/ab_update");
 const file=fs.readFileSync(process.argv[2]);
 const pkg=parsePackage(file);
+if(process.argv[3])assert.throws(()=>parsePackage(fs.readFileSync(process.argv[3])),/Watchdog test/);
 for(const index of [0,12,30,155,file.length-1]){
   const bad=Buffer.from(file);
   bad[index]^=1;
@@ -48,7 +49,7 @@ class Loader {
     return [empty];
   }};
   require("node:vm").runInNewContext(fs.readFileSync(require.resolve("../Controller/ab_update"),"utf8"),{
-    navigator:{hid},window:{addEventListener(){}},document:{getElementById:id=>elements[id]??={}},
+    navigator:{hid,locks:{request:async(name,options,run)=>run(null)}},window:{addEventListener(){}},document:{getElementById:id=>elements[id]??={}},
     TextEncoder,TextDecoder,setTimeout,clearTimeout
   });
   await elements.detect.onclick();
@@ -63,6 +64,12 @@ class Loader {
       "Running slot "+"AB"[slot]+", CRC 0123ABCD. Next install targets slot "+"BA"[slot]+".");
     assert.equal(empty.opened,false);
   }
+  elements.file.files=[{size:file.length,arrayBuffer:async()=>Uint8Array.from(file).buffer}];
+  await elements.file.onchange();
+  elements.safe.checked=true;
+  await elements.start.onclick();
+  assert.match(elements.message.textContent,/Another updater tab/);
+  assert.equal(empty.opened,false);
   const dev=new Loader();
   assert.equal(await transfer(dev,pkg,()=>{}),1);
   assert(dev.finished);

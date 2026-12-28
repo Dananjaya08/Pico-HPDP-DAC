@@ -20,6 +20,10 @@ function parsePackage(bytes){
     "Select a Pico HPDP A/B application .bin for the 16 MB board.");
   check(u32(bytes,28)===crc32(bytes.subarray(0,28)) && u32(bytes,12)===crc32(bytes.subarray(32)),
     "Damaged file. Select another build.");
+  const testTag = new TextEncoder().encode("HPDP-UNCONFIRMED-TRIAL");
+  for(let i=bytes.indexOf(testTag[0],32);i!==-1;i=bytes.indexOf(testTag[0],i+1)){
+    check(!testTag.every((v,j)=>bytes[i+j]===v),"Watchdog test images require the separate test tool.");
+  }
   const revision=new TextDecoder().decode(bytes.slice(16,28)).replace(/\0+$/,"");
   check(/^[a-f0-9]{7,12}(-dev)?$/.test(revision),"Unknown build identifier.");
   return {header:bytes.slice(0,32), image:bytes.subarray(32), revision, crc:u32(bytes,12)};

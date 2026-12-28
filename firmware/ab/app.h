@@ -32,7 +32,16 @@ static inline void ab_reset(uint32_t reason)
 static inline void ab_check_health(bool usb, uint32_t blocks, uint32_t late)
 {
     if (!ab_is_trial()) return;
+#ifdef HPDP_ROLLBACK_TEST
+    // Isolated test image only. Leave the watchdog armed and never confirm.
+    (void)blocks; (void)late;
+    static const uint8_t marker[64] = "HPDP-UNCONFIRMED-TRIAL";
+    if (usb && tud_hid_n_ready(0))
+        (void)tud_hid_n_report(0, 0, marker, sizeof marker);
+    return;
+#else
     static unsigned good;
     good = usb && blocks>=800 && blocks<=2200 && !late ? good+1 : 0;
     if (good>=2) ab_reset(AB_ACCEPT+(watchdog_hw->scratch[0]-AB_TRIAL));
+#endif
 }
