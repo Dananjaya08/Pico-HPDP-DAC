@@ -19,6 +19,7 @@ def records(port, log):
     """Group each full iteration. Never splice fields across dropped reports."""
     row = {}
     pending = b""
+    usb_events = []
     last_data = time.monotonic()
     while True:
         data = port.read(port.in_waiting or 1)
@@ -35,6 +36,14 @@ def records(port, log):
                 print(line)
                 continue
             print(line, file=log)
+            # Changes can occur between two reports with identical formats.
+            # Keep them across the iteration header, until the next complete row.
+            if line.startswith(("USB set_interface itf=1 ", "USB rate SET accepted=",
+                                "USB mount", "USB unmount", "USB suspend", "USB resume")):
+                if len(usb_events) < 32:
+                    usb_events.append(line)
+                elif len(usb_events) == 32:
+                    usb_events.append("additional USB events omitted")
             if line.startswith("iteration="):
                 row = {}
             if not line.startswith(("iteration=", "perf=", "uart_tx_drops=", "cdc_rx_lines=", "direct=", "usb_rx_bytes/s=", "i2s_rate=")):
@@ -52,7 +61,11 @@ def records(port, log):
                     for key in ("dma_late", "dsp_config_swaps", "direct", "direct_run", "checked", "nonzero", "mismatch_l", "mismatch_r"):
                         if key in row:
                             row[key] = int(row[key])
-                    yield {**row, **{k: int(row[k]) for k in FIELDS}}
+                    complete = {**row, **{k: int(row[k]) for k in FIELDS}}
+                    if usb_events:
+                        complete["usb_events"] = tuple(usb_events)
+                        usb_events.clear()
+                    yield complete
                 except (KeyError, ValueError):
                     pass
                 row = {}
@@ -68,6 +81,8 @@ class Playback:
         self.counts = dict.fromkeys(self.counters, 0)
         self.reason = ""
         self.samples = []
+        self.usb_changes = []
+        self.pcm_restarts = 0
 
     def update(self, row):
         if self.drop_field not in row:
@@ -95,6 +110,10 @@ class Playback:
         self.gaps += row["usb_gaps_over_2ms"]
         self.peak_gap = max(self.peak_gap, row["usb_gap_max_us"])
         self.peak_feedback = max(self.peak_feedback, abs(row["feedback_ppm"]))
+        if row.get("usb_events"):
+            self.usb_changes.append((row["uptime_ms"], row["usb_events"]))
+        if "direct_run" in row and "direct_run" in self.last and row["direct_run"] != self.last["direct_run"]:
+            self.pcm_restarts += 1
         self.last = row
         if not running or fmt != self.fmt:
             self.reason = "Playback stopped or format changed"
@@ -104,6 +123,14 @@ class Playback:
             self.samples.append(row)
         self.elapsed = row["iteration"] - self.first["iteration"]
         return self.elapsed >= self.goal
+
+    def stream_notes(self):
+        notes = []
+        if self.usb_changes:
+            notes.append(f"USB control changes in {len(self.usb_changes)} interval(s)")
+        if self.pcm_restarts:
+            notes.append(f"PCM verification restarted in {self.pcm_restarts} interval(s)")
+        return notes
 
     def performance(self, budget):
         rows = self.samples
@@ -161,7 +188,7 @@ class Playback:
         run_over_budget = any(r["irq_window_us"] >= budget for r in self.samples)
         partial = ("perf_v" in self.first or "perf" in self.first or "perf" in self.last or bool(self.samples)) and len(self.samples) != self.elapsed
         verdict = ("FAIL" if audio_errors else "INCOMPLETE" if self.reason or self.elapsed < self.goal
-                   else "REVIEW" if self.gaps or self.counts[self.drop_field] or new_peak_over_budget or run_over_budget or partial
+                   else "REVIEW" if self.gaps or self.counts[self.drop_field] or new_peak_over_budget or run_over_budget or partial or self.stream_notes()
                    else "PASS")
         timing = f"irq_peak_us={peak}  audio_headroom_us={budget-peak:.1f} (boot estimate)"
         if "dma_late" in self.first:
@@ -175,6 +202,9 @@ class Playback:
             "New events: " + "  ".join(f"{k}={v}" for k, v in self.counts.items()),
             f"USB gaps >2 ms: {self.gaps} | longest gap: {self.peak_gap} us | max absolute feedback: {self.peak_feedback} ppm",
             f"IRQ peak since boot: {self.first['max_irq_us']} -> {peak} us | block budget: {budget:.1f} us",
+            *self.stream_notes(),
+            *(f"By uptime {ms} ms | " + " -> ".join(events)
+              for ms, events in self.usb_changes[:8]),
             timing, self.performance(budget), self.reason
         ]).rstrip()
 

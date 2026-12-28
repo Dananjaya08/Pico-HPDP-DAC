@@ -15,10 +15,12 @@ def report(i, bits=24, rate=96000, **fields):
 
 
 class PerformanceTests(unittest.TestCase):
-    def run_log(self, windows, uart=False, legacy=False):
+    def run_log(self, windows, uart=False, legacy=False, events=None):
         test = Playback(len(windows)-1, uart)
         data = []
         for i, peak in enumerate(windows):
+            if events:
+                data.extend(events.get(i, ()))
             row = report(i, direct=0, max_irq_us=550, dma_late=0, dsp_config_swaps=max(i-1,0)*7)
             rate = row.pop("i2s_rate")
             row.pop("iteration")
@@ -35,6 +37,37 @@ class PerformanceTests(unittest.TestCase):
         for i in range(len(windows)):
             self.assertEqual(test.update(next(stream)), i == len(windows)-1)
         return test.summary()
+
+    def test_same_format_reopen(self):
+        sequence = ["USB set_interface itf=1 alt=0 pcm_bits=0",
+                    "USB rate SET accepted=96000",
+                    "USB set_interface itf=1 alt=1 pcm_bits=24"]
+        res = self.run_log([120,120,120], events={0: sequence, 1: sequence*2})
+        self.assertTrue(res.startswith("REVIEW"))
+        self.assertIn("USB control changes in 1 interval", res)
+        self.assertEqual(res.count("alt=0"), 2)
+        self.assertIn("By uptime 1000 ms", res)
+        self.assertNotIn("PCM verification restarted", res)
+        self.assertTrue(self.run_log([120,120], events={0: sequence}).startswith("PASS"))
+
+    def test_ignore_unrelated_interface_and_clock_queries(self):
+        events = {1: ["USB set_interface itf=10 alt=0", "USB rate GET_RANGE values=44100,48000"]}
+        self.assertTrue(self.run_log([120,120], events=events).startswith("PASS"))
+
+    def test_pcm_reset_distinct_from_usb_events(self):
+        test = Playback(1)
+        test.update(report(1))
+        test.update(report(2,direct_run=1))
+        self.assertTrue(test.summary().startswith("REVIEW"))
+        self.assertIn("PCM verification restarted", test.summary())
+        self.assertNotIn("USB control changes", test.summary())
+
+    def test_audio_errors_have_priority(self):
+        test = Playback(1)
+        test.update(report(1))
+        test.update(report(2, underruns=1, usb_events=("USB suspend",)))
+        self.assertTrue(test.summary().startswith("FAIL"))
+        self.assertIn("USB suspend", test.summary())
 
     def test_baseline_excluded(self):
         for uart in (False, True):

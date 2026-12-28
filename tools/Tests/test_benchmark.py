@@ -111,6 +111,22 @@ class BenchmarkTests(unittest.TestCase):
             self.assertTrue(self.port.closed and self.dac.closed)
             self.assertTrue(max(self.dac.writes)<16)
 
+    def test_usb_changes_during_setup_and_measurement(self):
+        def reopened(reader, log):
+            for row in self.stream(reader, log):
+                if row["iteration"] in (2,4):
+                    row["usb_events"] = ("USB set_interface itf=1 alt=0 pcm_bits=0",
+                                         "USB set_interface itf=1 alt=1 pcm_bits=24")
+                yield row
+
+        with patch.object(b,"records",reopened), patch.object(b,"FRESH_SECONDS",0):
+            self.session.run("short")
+        view = self.session.view()
+        self.assertEqual(view["verdict"], "REVIEW")
+        self.assertIn("USB control change", view["message"])
+        self.assertIn("USB control change", view["results"][0]["notes"])
+        self.assertEqual(self.before, self.dac.values)
+
     def test_pcm_restart_during_edits(self):
         def restarted(reader, log):
             for row in self.stream(reader, log):

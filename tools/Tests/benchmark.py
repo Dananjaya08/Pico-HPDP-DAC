@@ -181,7 +181,7 @@ def result(test, stage):
     swaps = (test.last["dsp_config_swaps"] - test.first["dsp_config_swaps"]) & 0xffffffff
     clips = (test.last["clips"] - test.first["clips"]) & 0xffffffff
     verdict = test.summary().split()[0]
-    issues = []
+    issues = test.stream_notes()
     if clips:
         issues.append("PCM clipping")
     if stage >= 9 and swaps < test.goal:
@@ -190,9 +190,7 @@ def result(test, stage):
         issues.append("Unexpected DSP changes")
     # Verification counters restart on a fade or stream reopen, even if
     # the host negotiates the same format. Never compare different runs.
-    if any(row["direct_run"] != test.first["direct_run"] for row in rows):
-        issues.append("PCM verification restarted during measurement")
-    elif test.last["nonzero"] <= test.first["nonzero"]:
+    if not test.pcm_restarts and test.last["nonzero"] <= test.first["nonzero"]:
         issues.append("No non-silent PCM verified")
     if stage == 0 and any(r["mismatch_l"] or r["mismatch_r"] for r in rows):
         verdict = "FAIL"
@@ -243,6 +241,8 @@ def measure(control, port, short, check, update, log, before_edit):
         settling = sample()
         baseline = sample()
         for window in (settling, baseline):
+            if window.get("usb_events"):
+                transition_warnings.append(STAGES[i] + " USB control change")
             if window["usb_gaps_over_2ms"] or window["irq_window_us"] >= 500:
                 transition_warnings.append(STAGES[i])
         if baseline["direct"] != 3*target["direct"]:

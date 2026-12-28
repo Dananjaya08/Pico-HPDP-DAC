@@ -115,6 +115,10 @@ C showed no underruns, overruns, TX stalls, unexpected packets, late DMA reloads
 
 All three passed the ten host suites and matched the 8255caf host trace across eight formats. From the repository root, run `python firmware/tests/compare_dsp.py` with Git history and a C11 compiler, or append `--cc zig cc`. The test compares 768,000 stereo frames of DMA words and 16,000 snapshots of PCM verification, clipping and limiter readings. It exercises Direct switching, simultaneous edits and partial transitions. This checks the host simulation only. Verify timing on RP2350 and audible continuity separately.
 
+#### USB stream restart investigation, 2026-12-29
+
+The Windows playback tool and DSP benchmark now flag USB control events separately from PCM verification restarts. Replaying the three Full C logs showed five close/reopen pairs at iteration 251, five at 565, and two each at 899 and 1030. Each affected interval had a PCM verification restart with no new audio errors or late DMA reloads. The host selected the same 24/96 format again. A one-second format snapshot alone missed these events. These logs cannot identify the requesting process or establish why Windows reconfigured the device.
+
 #### Channel swap and A/B updater
 
 The user confirmed channel swap working on hardware on 2026-12-28. Its incremental CPU cost has not been measured separately.
@@ -377,5 +381,6 @@ Normal mode skips log formatting and queuing. USB audio, media keys, HID telemet
 - [x] Option 13 passed 30 samples on 2e334e1. In a separate two-reader hardware test, 60 queries succeeded with 59 unrelated replies ignored and zero retries.
 - [ ] Compare Core 0 at fixed 24/96 with both outputs enabled and disabled using HID.
 - [x] Controlled watchdog rollback on the project DAC. Slot B trial marker at 1.53 s, slot A restored and CRC verified at 9.58 s. See AB-UPDATES.md for coverage.
-- [ ] Retest Windows shared-mode stream restarts and finish the pending performance benchmark.
+- [x] Windows Spotify shared-mode baseline at 24/88.2 on 2026-12-29. Firmware 2e334e1, preset 7, EQ and limiter enabled, USB logging on. All 300 intervals passed. The replay showed no USB interface transitions or PCM verification restarts. All 26,460,000 expected frames were checked, including 26,405,976 non-silent frames. Mean Core 0/1 load was 12%/29%, measured IRQ peak 169 us, longest USB gap 1063 us and no late reloads, audio errors or clips. Local report `tools/Reports/USB/2026-12-29 02-11-57 - USB - PASS - 24bit 88200Hz - 300s.txt`.
+- [ ] Repeat the Spotify baseline at 24/96 and finish the pending uninterrupted Full benchmark. The fixed playback test does not include DSP editing.
 - During the 2026-12-28 session the user had a Roblox AI data center game running in the background and heard a continuous hum even with Spotify muted. The game's output device was unverified. For the next Windows shared-mode test, close Roblox and other audio sources, check per-app routing in Volume Mixer and run Spotify alone first. Compare with the game running separately if needed. The rollback result is independent of this listening observation.
