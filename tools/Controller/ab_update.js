@@ -5,6 +5,7 @@ const magic=new TextEncoder().encode("HPDPAB01");
 function check(ok,msg){ if(!ok)throw Error(msg); }
 function u32(a,n){return new DataView(a.buffer,a.byteOffset,a.byteLength).getUint32(n,true)}
 function put32(a,n,v){new DataView(a.buffer).setUint32(n,v,true)}
+function hex32(value){return value.toString(16).padStart(8,"0").toUpperCase()}
 function crc32(a){
   let c=0xffffffff;
   for(const byte of a){
@@ -88,10 +89,10 @@ else {
     return list[0];
   }
   function verify(info){
-    check(info[28]===1,"This DAC does not report A/B firmware.");
+    check(info[28]===1 && info[29]<2,"This DAC does not report A/B firmware.");
     check(u32(info,30)===pkg.crc && (target===undefined||target===info[29]),
       "Another build or slot is running. The trial may have rolled back.");
-    say("Verified "+pkg.revision+" in slot "+(info[29]?"B":"A")+". Reconnect the controller and check volume before unmuting.");
+    say("Verified "+pkg.revision+" in slot "+(info[29]?"B":"A")+", CRC "+hex32(pkg.crc)+". Reconnect the controller and check volume before unmuting.");
     el("progress").value=1;
   }
   el("detect").onclick=async()=>{
@@ -106,7 +107,10 @@ else {
       if(needLoader){
         check(magic.every((v,i)=>info[8+i]===v)&&info[16]<=2,"Unexpected loader.");
         say("Loader connected. "+["Confirmed slot A.","Confirmed slot B.","No confirmed app. Choose an Application .bin."][info[16]]);
-      }else say(info[28]===1?"A/B DAC connected.":"Standalone DAC connected. Install the loader first.");
+      }else if(info[28]===1 && info[29]<2){
+        say("Running slot "+"AB"[info[29]]+", CRC "+hex32(u32(info,30))+
+          ". Next install targets slot "+"BA"[info[29]]+".");
+      }else say("Standalone DAC connected. Install the loader first.");
     }catch(e){say(e.message)}
     finally{await close(dev);busy=false;refresh()}
   };
@@ -121,7 +125,7 @@ else {
       const data=parsePackage(new Uint8Array(await file.arrayBuffer()));
       if(file!==el("file").files[0])return;
       pkg=data;
-      el("build").textContent=data.revision+" / "+data.image.length+" bytes";
+      el("build").textContent=data.revision+" / "+data.image.length+" bytes / CRC "+hex32(data.crc);
       say("File checksum valid. Use only a trusted local build.");
     }catch(e){say(e.message)}
     refresh();

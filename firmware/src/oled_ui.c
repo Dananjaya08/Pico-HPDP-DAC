@@ -9,6 +9,9 @@
 #include "direct.h"
 #include "presets.h"
 #include "usb_device.h"
+#ifdef DAC_AB
+#include "ab/app.h"
+#endif
 
 typedef enum {
     EDIT_BAND = 0,
@@ -190,6 +193,10 @@ static void draw_info(void)
 {
     oled_draw_text(2, 1, "PICO HPDP DAC", 1, true);
     oled_draw_text(2, 13, "FW v1.2.0-dev", 1, false);
+#ifdef DAC_AB
+    const uint32_t slot = watchdog_hw->scratch[0] - AB_NORMAL;
+    oled_draw_text(86, 13, slot == 0 ? "Slot A" : slot == 1 ? "Slot B" : "Trial", 1, false);
+#endif
     oled_draw_text(2, 23, "Git " FW_GIT_SHA, 1, false);
     oled_draw_text(2, 33, FW_BUILD_TIME, 1, false);
     oled_draw_text(2, 43, "RP2350+ 16MB  UAC2", 1, false);

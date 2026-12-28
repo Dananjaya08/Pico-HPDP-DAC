@@ -55,8 +55,9 @@ Before launching the candidate the loader records the attempt and starts an eigh
 
 Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tests/ab_slots.c` with a C11 compiler, then pass the same package to the executable. They simulate WebHID transfers and flash faults. They do not exercise the RP2350 ROM, USB enumeration or real watchdog.
 
-- [ ] Install the loader, verify initial updater enumeration, then confirm A boots and the existing preset ring reads correctly.
-- [ ] Upload a second build through the app. Verify B, the reported CRC and the OLED Git revision. Repeat for A.
+- [x] Native HID installation confirmed. The running app reported slot A with CRC `BDD2A0F8`, matching build `89609f3`. Chrome initially listed no loader.
+- [ ] Verify the existing preset ring reads correctly after migration.
+- [ ] Use **Check connection** on the updater to record the running slot and CRC. Upload a different application package through the browser. Verify B, compare its CRC with the selected package and check **Menu > Info** for the Git revision and slot. Repeat for A. Earlier builds including `89609f3` display only the revision. A successful swap alone does not test failure recovery.
 - [ ] Check forced updater entry with BACK and physical ROM recovery with BOOT.
 - [ ] With a confirmed fallback and a spare test board, check a controlled failing trial and record the restored version. Keep real power interruption tests off the daily DAC.
 - [ ] Verify actual playback, preset saves, and reboot persistence on both slots before merging.

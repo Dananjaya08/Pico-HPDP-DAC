@@ -21,7 +21,9 @@ class Loader {
     const a=Buffer.from(report), rx=Buffer.alloc(64);
     a.copy(rx,0,0,3);
     const offset=a.readUInt32LE(4);
-    if(a[1]===1){rx.write("HPDPAB01",8);rx[16]=this.slot||0}
+    if(a[0]===1 && a[1]===1){
+      rx[1]=129;rx[28]=1;rx[29]=this.slot;rx.writeUInt32LE(0x0123abcd,30);
+    }else if(a[1]===1){rx.write("HPDPAB01",8);rx[16]=this.slot||0}
     else if(a[1]===2)assert.deepEqual(a.subarray(8,40),pkg.header);
     else if(a[1]===3){
       assert.equal(offset,this.parts.length*56);
@@ -53,6 +55,14 @@ class Loader {
   assert.match(elements.message.textContent,/No confirmed app/);
   assert.equal(empty.opened,false);
   assert.equal(empty.parts.length,0);
+  empty.productId=0xdacc;
+  for(const slot of [0,1]){
+    empty.slot=slot;
+    await elements.detect.onclick();
+    assert.equal(elements.message.textContent,
+      "Running slot "+"AB"[slot]+", CRC 0123ABCD. Next install targets slot "+"BA"[slot]+".");
+    assert.equal(empty.opened,false);
+  }
   const dev=new Loader();
   assert.equal(await transfer(dev,pkg,()=>{}),1);
   assert(dev.finished);
