@@ -4,6 +4,12 @@
 
 Build a low-cost USB DAC using a Waveshare RP2350-Plus development board with 16 MB flash, a PCM5102A I2S DAC, a small OLED, and four buttons. See the [V1 checkpoint](ROADMAP.md) for hardware results and remaining work.
 
+## Development checkpoint, 2026-12-28
+
+On `feature/v1.5-diagnostics` the project board returned to slot A, build `2e334e1` (CRC `5C09FD1F`), after the controlled watchdog test. Slot B contains the attempted trial and is available for the next normal update. Both logs were off at handoff. The firmware version label still reads v1.2.0-dev. Use **Info** to identify the installed Git revision independently of the source branch.
+
+The [A/B test record](AB-UPDATES.md) covers browser and native installation, the watchdog trial and the limits of preset verification. The [v1.5 checklist](ROADMAP.md#v15-diagnostics-plan) tracks remaining hardware checks. Start the Windows stream investigation with Spotify alone in shared mode. Background game audio was a possible confounder during the last session.
+
 ## V1 scope
 
 - UAC2 stereo playback with 16-bit and 24-bit PCM at 44.1, 48, 88.2 and 96 kHz.

@@ -2,10 +2,24 @@ PICO HPDP DAC  |  V1 TEST CHECKLIST
 
 Reusable test sheet. See document/ROADMAP.md for recorded results.
 Start with 00 - START HERE - DAC Tests.cmd in the project folder.
-On Windows x64, use Python 3.12+ and choose 9 to build from source.
+Use Python 3.12+ on Windows x64. Choose 9 for standalone or 11 for A/B.
 Wait for BUILD OK before copying the UF2. Option 5 only opens the output folder.
 Open 6 for WAV files, 4 for all reports or 8 for the latest report.
 Use low volume with a line input or headphone amplifier.
+
+V1.5 DEVELOPMENT  |  Only for builds with Menu > Debug
+[ ] Toggle USB logs off and on with the same COM terminal open.
+[ ] Check USB only, UART only, both and neither with both receivers attached.
+[ ] Wait for Settings saved, reset and verify the selections and audio.
+[ ] Run 13 twice at fixed 24/96 with the same preset, both logs on then off.
+    Keep the COM port state identical. Compare reports under tools/Reports/HID.
+[ ] Enable USB logs. Close games and other audio sources. Check Windows app
+    routing. Try Spotify alone in shared mode before adding background audio.
+[ ] Run 10 Full with continuous 24/96 playback and the amp muted.
+    Record USB interface restarts separately from DMA faults.
+[ ] For A/B updates follow document/AB-UPDATES.md. Use 11 then 12.
+    Option 9 produces a standalone UF2 that replaces the A/B loader.
+[ ] Verify playback, custom preset recall, save and reboot on each slot.
 
 V1.0.0 hardware follow-up
 [ ] Check OLED text at normal and enlarged sizes, including lowercase preset

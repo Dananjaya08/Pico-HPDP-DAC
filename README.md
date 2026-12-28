@@ -72,6 +72,12 @@ Install Python 3.12 or newer, then double-click [00 - START HERE - DAC Tests.cmd
 | 7 | V1 testing checklist |
 | 8 | Most recently modified report |
 | 9 | [Build the firmware](#build-and-flash) and open the UF2 folder on success |
+| 10 | [Run the DSP benchmark](#automatic-dsp-benchmark-on-windows) with USB logging enabled |
+| 11 | Build the experimental A/B loader and application for the 16 MB board |
+| 12 | Install an A/B application over HID and verify the running slot and CRC |
+| 13 | Sample CPU load and IRQ timing over HID even when both logs are off |
+
+Options **12** and **13** use Python `hidapi`. Install it with `python -m pip install hidapi` if missing. Option **13** saves 30 readings under `tools/Reports/HID`. Close the controller and keep playback and DSP settings fixed during the sample.
 
 ### Where files live
 
@@ -85,6 +91,8 @@ Install Python 3.12 or newer, then double-click [00 - START HERE - DAC Tests.cmd
 ## Experimental A/B updater
 
 For the 16 MB Waveshare board, toolbox option **11** builds a dedicated loader UF2 and a separate application package. The first install replaces the standalone firmware. Read [installation, recovery and test status](document/AB-UPDATES.md) before flashing. Keep a standalone UF2 for recovery.
+
+**Already using A/B?** Use **11** to build and **12** to install the new `Application-*.bin`. Flashing the standalone UF2 from option **9** replaces the loader. Before installing, save edits, stop audio, disable exclusive playback, close other controllers and mute or disconnect the amp. Keep USB connected until verification finishes. Check **Menu > Info** for the Git revision and active slot.
 
 ## Build and flash
 
@@ -193,6 +201,12 @@ The firmware reserves the final 64 KiB of the 16 MiB flash for preset storage. D
 **Check your firmware** with OK, UP, OK from home. The menu starts at Presets and wraps up to **Info**. It shows the firmware version, Git revision and UTC configuration time. A dirty suffix indicates local changes at configuration. A source archive without Git metadata shows unknown. Older builds log their revision as `fw=` in the live serial log.
 
 At home, release UP or DOWN before 0.8 seconds for one volume step. Hold UP for next or DOWN for previous. Each hold skips once without changing volume. In **Tracks**, a short press skips immediately. BACK returns to the menu. The first press when the screen is off only wakes it. The host player decides how to handle previous, including whether to restart the current track. The OLED shows the requested action. **USB BUSY** means the key could not be sent. No controller app is required. The editor skips gain for filters without a gain setting. After **PRE**, press OK to open **Channel balance**. DOWN moves left and UP moves right in 1% steps. Press OK again for **Input channels**. UP swaps left and right, DOWN restores normal routing. OK cycles back to band selection. BACK returns to the menu. The connected app picks up changes on its next status poll.
+
+### Debug controls on the v1.5 development branch
+
+Open **Menu > Debug**. UP or DOWN selects USB COM or UART GP0. OK toggles that output immediately. Both default to on. Turning both off selects Normal mode. Wait for **Settings saved** before disconnecting power. BACK returns to the menu.
+
+COM stays visible even when USB logging is off. Re-enable USB logging for options **2** and **10**, or GP0 logging for option **3**. Audio and HID controls stay available in either mode. See the [diagnostics checklist](document/ROADMAP.md#v15-diagnostics-plan) for measured results and open tests.
 
 ### Light controls
 
