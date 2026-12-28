@@ -67,17 +67,18 @@ else {
   const el=id=>document.getElementById(id);
   const say=s=>el("message").textContent=s;
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const filter=pid=>({vendorId:VID,productId:pid,usagePage:0xff00});
+  const filter=pid=>pid===LOADER ? {vendorId:VID,productId:LOADER} :
+    {vendorId:VID,productId:DAC,usagePage:0xff00};
   let pkg, busy=false, target, needLoader=false;
   function refresh(){
-    el("file").disabled=el("safe").disabled=busy;
+    el("detect").disabled=el("file").disabled=el("safe").disabled=busy;
     el("start").disabled=busy||!pkg||!el("safe").checked;
     el("start").textContent=needLoader?"Select updater and install":"Select device and install";
     el("verify").disabled=busy||!pkg;
   }
   async function choose(filters){
     const options=await navigator.hid.requestDevice({filters:filters.map(filter)});
-    check(options.length===1,"Select one DAC.");
+    check(options.length===1,"Select one DAC. Empty list? Try Windows DAC Tests option 12 in loader mode.");
     return options[0];
   }
   async function close(dev){if(dev?.opened)await dev.close().catch(()=>{})}
@@ -93,6 +94,22 @@ else {
     say("Verified "+pkg.revision+" in slot "+(info[29]?"B":"A")+". Reconnect the controller and check volume before unmuting.");
     el("progress").value=1;
   }
+  el("detect").onclick=async()=>{
+    if(busy)return;
+    busy=true;refresh();
+    let dev;
+    try{
+      dev=await choose([DAC,LOADER]);
+      await dev.open();
+      const info=await request(dev,1);
+      needLoader=dev.productId===LOADER;
+      if(needLoader){
+        check(magic.every((v,i)=>info[8+i]===v)&&info[16]<=2,"Unexpected loader.");
+        say("Loader connected. "+["Confirmed slot A.","Confirmed slot B.","No confirmed app. Choose an Application .bin."][info[16]]);
+      }else say(info[28]===1?"A/B DAC connected.":"Standalone DAC connected. Install the loader first.");
+    }catch(e){say(e.message)}
+    finally{await close(dev);busy=false;refresh()}
+  };
   el("file").onchange=async()=>{
     pkg=undefined;target=undefined;needLoader=false;
     el("progress").value=0;el("safe").checked=false;
@@ -155,5 +172,5 @@ else {
   el("start").onclick=()=>run(false);
   el("verify").onclick=()=>run(true);
   window.addEventListener("beforeunload",e=>{if(busy){e.preventDefault();e.returnValue=true}});
-  if(!navigator.hid){say("Open in desktop Chrome or Edge on localhost.");el("file").disabled=true}
+  if(!navigator.hid){say("Open in desktop Chrome or Edge on localhost.");el("detect").disabled=el("file").disabled=true}
 }

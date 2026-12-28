@@ -16,6 +16,8 @@ progress{width:100%;accent-color:#ed614c}label{display:block;margin-top:12px}b{c
 <header>Pico HPDP DAC <a href="peq_controller.html">Back to controller</a></header>
 <h1>Firmware update</h1>
 <p>Experimental A/B updater for the Waveshare RP2350-Plus 16 MB. Connect only one DAC. Close other controllers and monitors.</p>
+<button id="detect">Check connection</button>
+<p>With an empty loader, select Pico HPDP DAC Updater. If the list is empty on Windows, open DAC Tests and choose 12 for native HID installation.</p>
 <details><summary>First install or recovery</summary>
 <p>Back up your presets. Install the loader UF2 once using BOOTSEL. This replaces the standalone firmware. Until the first app passes its trial there is no previous slot to restore.</p>
 <p>With the loader installed, hold BACK while tapping RESET to open the updater. Release BACK before installing. Physical BOOT + RESET still opens the ROM drive.</p></details>
@@ -30,5 +32,5 @@ progress{width:100%;accent-color:#ed614c}label{display:block;margin-top:12px}b{c
 </section>
 <progress id="progress" aria-label="Update progress" max="1" value="0"></progress>
 <p id="message" role="status">Choose an Application .bin from tools/Firmware/AB.</p>
-<script src="ab_update.js"></script>
+<script src="ab_update.js?v=2"></script>
 </html>

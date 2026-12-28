@@ -8,6 +8,14 @@ Experimental branch for the Waveshare RP2350-Plus 16 MB only. The standalone bui
 - Connect only one DAC. Use a reliable USB data connection. Stop all audio, disable WASAPI or USB exclusive access, close monitors and other controllers, and mute or disconnect the amplifier. Keep it muted through all resets.
 - Use trusted local builds. CRC32 detects accidental damage. Anyone with access to the updater HID interface can install an unsigned application. This prototype has no signing, hardware write protection or production USB identifiers. Do not distribute it as a commercial updater.
 
+## Finding the loader on Windows
+
+The empty loader exposes only Raw HID (CAFE:DACD). Audio, COM and EQ control return after an application boots. Refresh the updater and click **Check connection** for a read-only identity check. The EQ picker redirects a selected loader to the updater.
+
+If Chrome shows an empty list, close both pickers and open **00 - START HERE - DAC Tests.cmd**. Choose **12** for native HID installation. With a running A/B app, hold BACK, tap RESET and release BACK first. An empty loader is already ready. Select the trusted application number and type **INSTALL** only after following the precautions above. Enter cancels at confirmation. Keep USB connected until the tool verifies the running slot and image CRC. If confirmation fails, check the running build before retrying.
+
+For a read-only check run `python tools/Tests/ab_install.py`. The tool uses hidapi from the benchmark dependencies or the Python environment.
+
 ## First install
 
 1. Toolbox option **11** builds two files under `tools/Firmware/AB`. Option **9** is the original standalone firmware. Installing a standalone UF2 replaces the A/B loader.

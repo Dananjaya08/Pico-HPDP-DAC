@@ -633,6 +633,7 @@ def menu():
   BUILD
   9   Build standalone firmware (Windows x64)
   11  Build experimental A/B loader and application
+  12  Install A/B application via USB HID (loader mode)
 
   0   Exit
 """)
@@ -648,6 +649,8 @@ def menu():
                 controller = TOOLS / "Controller" / "peq_controller.py"
                 subprocess.Popen([sys.executable, str(controller)],
                                  creationflags=subprocess.CREATE_NEW_CONSOLE)
+            elif choice == "12":
+                subprocess.run([sys.executable, "-u", str(TOOLS / "Tests" / "ab_install.py"), "--install"])
             elif choice == "11":
                 builder = TOOLS / "Tests" / "build_ab.py"
                 if subprocess.run([sys.executable, "-u", str(builder)]).returncode == 0:

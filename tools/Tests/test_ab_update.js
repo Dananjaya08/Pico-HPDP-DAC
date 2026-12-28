@@ -21,7 +21,7 @@ class Loader {
     const a=Buffer.from(report), rx=Buffer.alloc(64);
     a.copy(rx,0,0,3);
     const offset=a.readUInt32LE(4);
-    if(a[1]===1)rx.write("HPDPAB01",8);
+    if(a[1]===1){rx.write("HPDPAB01",8);rx[16]=this.slot||0}
     else if(a[1]===2)assert.deepEqual(a.subarray(8,40),pkg.header);
     else if(a[1]===3){
       assert.equal(offset,this.parts.length*56);
@@ -37,6 +37,22 @@ class Loader {
   }
 }
 (async()=>{
+  const empty=new Loader(), elements={};
+  empty.slot=2;
+  empty.open=async()=>{empty.opened=true};
+  empty.close=async()=>{empty.opened=false};
+  const hid={requestDevice:async({filters})=>{
+    assert.equal(JSON.stringify(filters[1]),JSON.stringify({vendorId:0xcafe,productId:0xdacd}));
+    return [empty];
+  }};
+  require("node:vm").runInNewContext(fs.readFileSync(require.resolve("../Controller/ab_update"),"utf8"),{
+    navigator:{hid},window:{addEventListener(){}},document:{getElementById:id=>elements[id]??={}},
+    TextEncoder,TextDecoder,setTimeout,clearTimeout
+  });
+  await elements.detect.onclick();
+  assert.match(elements.message.textContent,/No confirmed app/);
+  assert.equal(empty.opened,false);
+  assert.equal(empty.parts.length,0);
   const dev=new Loader();
   assert.equal(await transfer(dev,pkg,()=>{}),1);
   assert(dev.finished);
