@@ -136,8 +136,16 @@ else {
     busy=true;refresh();
     try{
       dev=await choose(verifyOnly?[DAC]:needLoader?[LOADER]:[DAC,LOADER]);
+      if(verifyOnly){await dev.open();verify(await request(dev,1));return}
+      check(navigator.locks,"This browser lacks update locking. Use the native updater.");
+      await navigator.locks.request("hpdp-ab-install",{ifAvailable:true},async lock=>{
+        check(lock,"Another updater tab is active.");
+        await update();
+      });
+    }catch(e){say(e.message)}
+    finally{await close(dev);busy=false;el("safe").checked=false;refresh()}
+    async function update(){
       await dev.open();
-      if(verifyOnly){verify(await request(dev,1));return}
       if(dev.productId===DAC){
         const info=await request(dev,1);
         check(info[28]===1,"Install the loader UF2 once using physical BOOTSEL first.");
@@ -170,8 +178,7 @@ else {
         verify(info);return;
       }
       say("No confirmed reply yet. Use Verify running build and select the DAC. If only the updater appears, retry a known-good file.");
-    }catch(e){say(e.message)}
-    finally{await close(dev);busy=false;el("safe").checked=false;refresh()}
+    }
   }
   el("start").onclick=()=>run(false);
   el("verify").onclick=()=>run(true);

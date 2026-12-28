@@ -370,7 +370,11 @@ Toolbox option **13** reads 30 load samples via HID and saves a report under `to
 Normal mode skips log formatting and queuing. USB audio, media keys, HID telemetry, the COM interface, trial health checks and PCM counters remain active. A few bytes already in transport can drain after switching off. Enable the matching log before starting serial tests or the DSP benchmark.
 
 - [x] Simulate OLED navigation, all four log combinations and persistent settings.
-- [ ] Verify routing and reboot persistence on hardware.
+- [x] Both logs stayed off after a physical restart on 2e334e1. The user reported an open, silent COM14. HID confirmed mask 0 on slot A and Windows still listed COM14. An independent serial read was blocked by port access.
+- [x] The user confirmed enabling USB logs resumed output in the existing COM14 terminal without a restart. A later HID read showed both logs off.
+- [ ] Check GP0 with a UART receiver for silence in USB-only mode and output in UART-only mode. Confirm COM14 stays quiet in UART-only mode.
+- [x] Compared 30 HID samples per mode at 24-bit/88.2 kHz on slot A, 2e334e1, preset 7. Both logs on and both off returned 12% Core 0, 29% Core 1, 160 us mean IRQ and zero clamps. Peak IRQ was 167 us on and 166 us off. Whole-percent readings cannot resolve small changes. The off run used the benchmark reply matcher after option 13 rejected unexpected HID acknowledgements twice.
+- [x] Option 13 passed 30 samples on 2e334e1. In a separate two-reader hardware test, 60 queries succeeded with 59 unrelated replies ignored and zero retries.
 - [ ] Compare Core 0 at fixed 24/96 with both outputs enabled and disabled using HID.
 - [ ] Verify recovery from a failed trial on a spare board.
 - [ ] Retest Windows shared-mode stream restarts and finish the pending performance benchmark.

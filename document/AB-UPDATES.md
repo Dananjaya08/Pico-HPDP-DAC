@@ -8,6 +8,8 @@ Experimental branch for the Waveshare RP2350-Plus 16 MB only. The standalone bui
 - Connect only one DAC. Use a reliable USB data connection. Stop all audio, disable WASAPI or USB exclusive access, close monitors and other controllers, and mute or disconnect the amplifier. Keep it muted through all resets.
 - Use trusted local builds. CRC32 detects accidental damage. Anyone with access to the updater HID interface can install an unsigned application. This prototype has no signing, hardware write protection or production USB identifiers. Do not distribute it as a commercial updater.
 
+Native HID queries filter replies by protocol, operation and sequence with a fixed deadline. Only read-only status, band, preset name and identity queries retry once after timeout. Writes, resets and flash operations never retry. The native installer uses a process lock. Browser installs use a same-origin Web Lock. These locks do not coordinate across browsers, profiles or native and web tools. Always close other clients before updating.
+
 ## Finding the loader on Windows
 
 The empty loader exposes only Raw HID (CAFE:DACD). Audio, COM and EQ control return after an application boots. Refresh the updater and click **Check connection** for a read-only identity check. The EQ picker redirects a selected loader to the updater.

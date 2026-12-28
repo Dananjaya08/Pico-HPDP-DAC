@@ -4,6 +4,8 @@ import argparse
 from contextlib import contextmanager
 from pathlib import Path
 import re
+import secrets
+import tempfile
 import struct
 import sys
 import time
@@ -50,21 +52,37 @@ def connect(pid):
 class Link:
     def __init__(self, dev):
         self.dev = dev
-        self.seq = 0
+        self.seq = secrets.randbelow(256)
+        self.ignored = self.retries = 0
 
     def query(self, cmd, data=b"", offset=0, app=False):
-        self.seq = (self.seq+1) % 256
-        packet = bytes([1 if app else 0xab, cmd, self.seq])
-        if not app:
-            packet += struct.pack("<BI", len(data), offset)
-        report = b"\0" + (packet + data).ljust(64, b"\0")
-        if len(report) != 65 or self.dev.write(report) != 65:
-            raise OSError("Incomplete HID write")
-        reply = bytes(self.dev.read(64, 30000 if cmd == 4 else 1000))
-        expected = bytes([packet[0], cmd | (128 if app else 0), self.seq, 0])
-        if len(reply) != 64 or reply[:4] != expected:
-            raise OSError("Missing or invalid HID acknowledgement")
-        return reply
+        # GET_LIMITER clears a meter. Never replay it, reboot or any flash command.
+        retryable = cmd in ((1, 2, 5, 0x10) if app else (1,))
+        for attempt in range(2 if retryable else 1):
+            self.retries += attempt
+            self.seq = (self.seq+1) % 256
+            packet = bytes([1 if app else 0xab, cmd, self.seq])
+            if not app:
+                packet += struct.pack("<BI", len(data), offset)
+            report = b"\0" + (packet + data).ljust(64, b"\0")
+            if len(report) != 65 or self.dev.write(report) != 65:
+                raise OSError("Incomplete HID write")
+            expected = bytes([packet[0], cmd | (128 if app else 0), self.seq])
+            deadline = time.monotonic() + (30 if not app and cmd == 4 else 1)
+            while (remaining := deadline - time.monotonic()) > 0:
+                reply = bytes(self.dev.read(64, max(1, int(remaining*1000))))
+                if not reply:
+                    break
+                if reply[:3] != expected:
+                    self.ignored += 1
+                    continue
+                if len(reply) != 64 or reply[3]:
+                    raise OSError(f"Malformed or rejected HID command {cmd:#04x}")
+                if app and cmd == 2 and reply[4:5] != data[:1]:
+                    self.ignored += 1
+                    continue
+                return reply
+        raise OSError(f"No matching HID acknowledgement for {cmd:#04x}")
 
     def identify(self):
         info = self.query(1)
@@ -145,10 +163,32 @@ def verify(slot, crc):
     raise OSError("Trial unconfirmed. Check the running build before retrying.")
 
 
+@contextmanager
+def install_lock():
+    # Keep the lock across both USB identities. Process exit releases it.
+    with (Path(tempfile.gettempdir()) / "hpdp-ab-install.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise OSError("Could not lock updater. Close other native installers.") from exc
+        yield
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", nargs="?", const="", metavar="PACKAGE")
     args = parser.parse_args()
+    with install_lock():
+        run(args)
+
+
+def run(args):
     pid = detect()["product_id"]
     with connect(pid) as dev:
         link = Link(dev)

@@ -55,7 +55,9 @@ if __name__ == "__main__":
     try:
         print("Keep playback and DSP fixed. Close the controller. No settings will change.")
         with connect(APP) as device:
-            result = sample(Link(device))
+            link = Link(device)
+            result = sample(link)
+            result += f"Unrelated replies {link.ignored}, read retries {link.retries}\n"
         folder = HERE.parent / "Reports" / "HID"
         folder.mkdir(exist_ok=True, parents=True)
         report = folder / datetime.now().strftime("%Y-%m-%d %H-%M-%S - HID load.txt")

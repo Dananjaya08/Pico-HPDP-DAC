@@ -36,6 +36,45 @@ class InstallTest(unittest.TestCase):
         header = struct.pack("<8sII12s", MAGIC, len(self.image), crc32(self.image), b"0123456")
         self.raw = header + struct.pack("<I", crc32(header)) + self.image
 
+    def test_matching(self):
+        dev = Mock()
+        dev.write.return_value = 65
+        link = Link(dev)
+        link.seq = 254
+        def reply(op, seq, status=0, band=0):
+            return bytes([1, op|128, seq, status, band]).ljust(64, bytes(1))
+        dev.read.side_effect = [reply(1,255),reply(5,254),reply(5,255),
+                                [],reply(2,0,band=4),reply(2,1,band=5),reply(2,1,band=4)]
+        link.query(5,app=True)
+        link.query(2,bytes([4]),app=True)
+        self.assertEqual((dev.write.call_count,link.ignored,link.retries),(3,4,1))
+
+    def test_no_retry(self):
+        for app, op in [(True,0x20),(True,0x0b),(False,2),(False,3),(False,4)]:
+            dev = Mock()
+            dev.write.return_value = 65
+            dev.read.return_value = []
+            with self.assertRaises(OSError):
+                Link(dev).query(op,app=app)
+            dev.write.assert_called_once()
+        dev = Mock()
+        dev.write.return_value = 65
+        link = Link(dev)
+        link.seq = 0
+        dev.read.return_value = bytes([1,129,1,2]).ljust(64,bytes(1))
+        with self.assertRaises(OSError):
+            link.query(1,app=True)
+        dev.write.assert_called_once()
+
+    def test_install_lock(self):
+        from ab_install import install_lock
+        with install_lock():
+            with self.assertRaises(OSError):
+                with install_lock():
+                    pass
+        with install_lock():
+            pass
+
     def test_upload(self):
         dev = Loader()
         Link(dev).install(self.raw, 2)
