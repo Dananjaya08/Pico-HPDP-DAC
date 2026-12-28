@@ -376,5 +376,5 @@ Normal mode skips log formatting and queuing. USB audio, media keys, HID telemet
 - [x] Compared 30 HID samples per mode at 24-bit/88.2 kHz on slot A, 2e334e1, preset 7. Both logs on and both off returned 12% Core 0, 29% Core 1, 160 us mean IRQ and zero clamps. Peak IRQ was 167 us on and 166 us off. Whole-percent readings cannot resolve small changes. The off run used the benchmark reply matcher after option 13 rejected unexpected HID acknowledgements twice.
 - [x] Option 13 passed 30 samples on 2e334e1. In a separate two-reader hardware test, 60 queries succeeded with 59 unrelated replies ignored and zero retries.
 - [ ] Compare Core 0 at fixed 24/96 with both outputs enabled and disabled using HID.
-- [ ] Verify recovery from a failed trial on a spare board.
+- [x] Controlled watchdog rollback on the project DAC. Slot B trial marker at 1.53 s, slot A restored and CRC verified at 9.58 s. See AB-UPDATES.md for coverage.
 - [ ] Retest Windows shared-mode stream restarts and finish the pending performance benchmark.

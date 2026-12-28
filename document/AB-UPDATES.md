@@ -74,5 +74,5 @@ Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tes
 
 For a browser retest, use **Check connection** on the updater to record the running slot and CRC. Upload a different application package through the browser. Verify B, compare its CRC with the selected package and check **Menu > Info** for the Git revision and slot. Repeat for A. Earlier builds including `89609f3` display only the revision. A successful swap alone does not test failure recovery.
 - [ ] Check forced updater entry with BACK and physical ROM recovery with BOOT.
-- [ ] With a confirmed fallback and a spare test board, check a controlled failing trial and record the restored version. Keep real power interruption tests off the daily DAC.
+- [x] 2026-12-28 controlled hardware rollback using d0692de. Slot B trial C2B6FD4C sent its marker at 1.53 s after the install acknowledgement. Original slot A (2e334e1, 5C09FD1F) verified at 9.58 s, including matching 18 preset names, active ID 7, active DSP and ten bands. Slot B holds a spent trial until the next update. Physical power interruption remains untested.
 - [ ] Verify actual playback, preset saves, and reboot persistence on both slots before merging.
