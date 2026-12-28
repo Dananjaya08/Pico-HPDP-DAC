@@ -26,6 +26,7 @@ typedef struct {
 } usb_cdc_stats_t;
 
 void debug_uart_init(void);
+void debug_set_outputs(uint8_t mask);
 void debug_uart_poll(void);
 uint32_t debug_uart_drops(void);
 void usb_device_cdc_task(void);

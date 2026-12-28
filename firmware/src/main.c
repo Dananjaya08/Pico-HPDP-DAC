@@ -46,6 +46,10 @@ int main(void)
 #else
     const bool trial = false;
 #endif
+    peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
+    preset_flash_init();
+    presets_init();
+    debug_set_outputs(presets_logging());
     debug_uart_init();
     usb_device_logf("Pico HPDP UART0 TX GP0 115200 8N1 fw=%s\r\n", FW_GIT_SHA);
     debug_uart_poll();
@@ -72,9 +76,6 @@ int main(void)
         }
     }
 
-    peq_init(I2S_TONE_DEFAULT_SAMPLE_RATE_HZ);
-    preset_flash_init();
-    presets_init();
     peq_publish_core0();
     system_monitor_init();
     const bool i2s_started = i2s_tone_init();
@@ -137,6 +138,7 @@ int main(void)
         if (!trial) {
             buttons_poll(now_us);
             oled_ui_update(now_us, buttons_take_pressed_mask());
+            debug_set_outputs(presets_logging());
         }
         peq_publish_core0();
         static uint64_t save_started;

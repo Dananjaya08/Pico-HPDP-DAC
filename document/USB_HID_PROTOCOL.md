@@ -1,6 +1,6 @@
 # Pico HPDP DAC PEQ Raw HID protocol
 
-The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. The unified firmware sends logs through CDC-ACM and mirrors them to GP0 over UART0 TX at 115200 8N1. SDK UART stdio stays disabled.
+The firmware exposes a vendor-defined HID interface with one 64-byte interrupt OUT report and one 64-byte interrupt IN report. The report interval is 1 ms. HID is interface 4, with OUT endpoint `0x02` and IN endpoint `0x82`. UAC2 remains on its existing endpoints; CDC debug endpoints are moved to avoid the HID endpoint pair. Both log outputs default on. Menu > Debug toggles USB CDC-ACM and GP0 UART0 TX at 115200 8N1 independently. GET_INFO byte 34 is 1 when routing is supported. Byte 35 bit 0 enables USB logs and bit 1 enables GP0 logs. Zero means Normal mode. The COM interface stays enumerated. SDK UART stdio stays disabled.
 
 Reports have no HID report ID. Send a 64-byte packet with WebHID report ID `0`. Unused bytes must be zero.
 

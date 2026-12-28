@@ -26,7 +26,7 @@ typedef struct {
 } slot_t;
 typedef struct {
     uint32_t crc, magic, version, sequence;
-    uint8_t active, led, display, reserved[237];
+    uint8_t active, led, display, disabled_logs, reserved[236];
     slot_t users[USER_COUNT];
 } bank_t;
 _Static_assert(sizeof(slot_t) == 256 && sizeof(bank_t) == 2816, "Preset layout changed");
@@ -253,6 +253,19 @@ bool presets_action(unsigned op, unsigned id, const char *name)
     }
     ++revision;
     return true;
+}
+
+// Version 1 reserved this zero-filled byte. Old banks keep both outputs.
+uint8_t presets_logging(void)
+{
+    return LOG_BOTH & ~bank.disabled_logs;
+}
+
+void presets_set_logging(uint8_t mask)
+{
+    if (mask > LOG_BOTH || mask == presets_logging()) return;
+    bank.disabled_logs = LOG_BOTH ^ mask;
+    queue_write();
 }
 
 void presets_lights(uint8_t *led,uint8_t *display)

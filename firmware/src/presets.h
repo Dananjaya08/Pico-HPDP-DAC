@@ -17,6 +17,9 @@ const char *presets_name(unsigned id);
 uint8_t presets_flags(void);
 uint8_t presets_revision(void);
 bool presets_action(unsigned op, unsigned id, const char *name);
+enum { LOG_USB = 1, LOG_UART = 2, LOG_BOTH = LOG_USB | LOG_UART };
+uint8_t presets_logging(void);
+void presets_set_logging(uint8_t mask);
 void presets_lights(uint8_t *led, uint8_t *display);
 void presets_set_lights(uint8_t led, uint8_t display);
 

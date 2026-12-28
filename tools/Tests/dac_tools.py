@@ -485,6 +485,7 @@ def monitor(test, log, uart=None):
             try:
                 with port:
                     print(f"Connected to {port.port}.")
+                    print("If logs stay silent, enable the matching output in OLED Menu > Debug.")
                     previous = None
                     # The DAC queues old boot reports while the console is closed.
                     fresh = time.monotonic() + 1.5

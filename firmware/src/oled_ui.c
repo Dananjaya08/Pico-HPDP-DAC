@@ -108,7 +108,7 @@ static void adjust_selected(int direction)
 #endif
 
 typedef enum {
-    PRESETS, EQUALIZER, DIRECT, TRACKS, LIGHTS, INFO, MENU_COUNT,
+    PRESETS, EQUALIZER, DIRECT, TRACKS, LIGHTS, DIAGNOSTICS, INFO, MENU_COUNT,
     HOME, MENU
 } screen_t;
 static screen_t screen, selection;
@@ -175,18 +175,36 @@ static void media_key(uint64_t now, bool up, bool track)
 static void draw_menu(void)
 {
     static const char *const names[MENU_COUNT] = {
-        "Presets", "Equalizer", "Direct mode", "Tracks", "Lights", "Info"
+        "Presets", "Equalizer", "Direct mode", "Tracks", "Lights", "Debug", "Info"
     };
     oled_draw_text(2, 0, "MENU", 1, false);
     oled_draw_text(68, 0, "BACK HOME", 1, false);
     oled_fill_rect(0, 8, 128, 1, true);
-    for (unsigned i = 0; i < MENU_COUNT; ++i) {
-        int y = 10 + 9 * i;
+    unsigned first = selection >= 6 ? selection - 5 : 0;
+    for (unsigned i = first; i < first + 6; ++i) {
+        int y = 10 + 9 * (i - first);
         if (selection == i) oled_draw_text(2, y, ">", 1, false);
         oled_draw_text(12, y, names[i], 1, selection == i);
     }
-    oled_draw_text(96, 19, peq_get_enabled() ? "ON" : "OFF", 1, false);
-    oled_draw_text(96, 28, direct_status() & 1u ? "ON" : "OFF", 1, false);
+    oled_draw_text(96, 19 - 9 * first, peq_get_enabled() ? "ON" : "OFF", 1, false);
+    oled_draw_text(96, 28 - 9 * first, direct_status() & 1u ? "ON" : "OFF", 1, false);
+}
+
+static uint8_t debug_row;
+
+static void draw_debug(void)
+{
+    const uint8_t mask = presets_logging();
+    const uint8_t flags = presets_flags();
+    oled_draw_text(2, 1, "DEBUG", 1, true);
+    oled_draw_text(52, 1, mask ? "DIAGNOSTIC" : "NORMAL", 1, false);
+    oled_draw_text(2, 15, "USB COM log", 1, debug_row == 0);
+    oled_draw_text(2, 27, "UART GP0 log", 1, debug_row == 1);
+    oled_draw_text(96, 15, mask & LOG_USB ? "ON" : "OFF", 1, false);
+    oled_draw_text(96, 27, mask & LOG_UART ? "ON" : "OFF", 1, false);
+    oled_draw_text(2, 40, flags & PRESET_ERROR ? "SAVE FAILED" :
+                   flags & PRESET_PENDING ? "Saving..." : "Settings saved", 1, false);
+    oled_draw_text(2, 55, "OK TOGGLE  BACK MENU", 1, false);
 }
 
 static void draw_info(void)
@@ -400,10 +418,14 @@ static void navigate(uint64_t now, uint8_t events)
                 confirm = false;
             } else if (screen == EQUALIZER) edit_field = EDIT_BAND;
             else if (screen == LIGHTS) light_row = 0;
+            else if (screen == DIAGNOSTICS) debug_row = 0;
             else if (screen == DIRECT) direct_target = !(direct_status() & 1u);
         }
     } else if (screen == LIGHTS) {
         handle_lights(events);
+    } else if (screen == DIAGNOSTICS) {
+        if (up || down) debug_row ^= 1u;
+        else presets_set_logging(presets_logging() ^ (debug_row ? LOG_UART : LOG_USB));
     } else if (screen == EQUALIZER) {
         if (up || down) adjust_selected(up ? 1 : -1);
         else {
@@ -490,6 +512,7 @@ void oled_ui_update(uint64_t now_us, uint8_t events)
     oled_clear();
     if (screen == MENU) draw_menu();
     else if (screen == INFO) draw_info();
+    else if (screen == DIAGNOSTICS) draw_debug();
     else if (screen == PRESETS) draw_browser();
     else if (screen == LIGHTS) draw_lights();
     else if (screen == DIRECT) {

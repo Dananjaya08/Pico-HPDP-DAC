@@ -154,6 +154,9 @@ def main():
         link = Link(dev)
         if pid == APP:
             good, current = running(link)
+            info = link.query(1, app=True)
+            if info[34] == 1:
+                print("Logs:", ("Off", "USB", "UART", "USB + UART")[info[35] & 3])
             print(f"Running slot {'AB'[good]}, CRC {current:08X}")
         else:
             good = link.identify()

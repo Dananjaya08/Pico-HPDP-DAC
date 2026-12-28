@@ -143,5 +143,15 @@ int main(void)
     assert(!strcmp(presets_name(8),"Second"));
     presets_lights(&led,&screen);
     assert(led==1 && screen==2);
+    assert(presets_logging()==LOG_BOTH);
+    for (unsigned i=0; i<=LOG_BOTH; ++i) {
+        presets_set_logging(i);
+        flush();
+        boot();
+        assert(presets_logging()==i && presets_active()==8);
+        assert(!strcmp(presets_name(8),"Second"));
+        presets_set_logging(i);
+        assert(!presets_flags());
+    }
     puts("Preset round trips, debounce, worker handoff, corruption, interrupted save and rotation passed");
 }

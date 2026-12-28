@@ -639,6 +639,19 @@ static uint32_t cdc_rx_lines;
 static uint32_t cdc_tx_bytes;
 static uint32_t cdc_tx_queue_drops;
 
+// Core 0 owns both queues. Discard pending diagnostics when a sink is disabled.
+static uint8_t log_outputs;
+
+void debug_set_outputs(uint8_t mask)
+{
+    if (mask == log_outputs) return;
+    const uint32_t irq = save_and_disable_interrupts();
+    log_outputs = mask;
+    if (!(mask & LOG_USB)) cdc_tx_head = cdc_tx_tail = cdc_tx_used = 0;
+    if (!(mask & LOG_UART)) uart_tail = uart_head;
+    restore_interrupts(irq);
+}
+
 static bool cdc_queue_bytes(const char *data, size_t length)
 {
     if (length > CDC_TX_QUEUE_SIZE - cdc_tx_used) {
@@ -666,6 +679,7 @@ static bool cdc_queue_line(const char *line)
 
 void usb_device_logf(const char *format, ...)
 {
+    if (!log_outputs) return;
     char message[512];
     va_list args;
     va_start(args, format);
@@ -676,8 +690,8 @@ void usb_device_logf(const char *format, ...)
 
     size_t bytes = (size_t)length;
     if (bytes >= sizeof(message)) bytes = sizeof(message) - 1u;
-    debug_uart_enqueue(message, bytes);
-    (void)cdc_queue_bytes(message, bytes);
+    if (log_outputs & LOG_UART) debug_uart_enqueue(message, bytes);
+    if (log_outputs & LOG_USB) (void)cdc_queue_bytes(message, bytes);
 }
 
 void usb_device_cdc_task(void)
@@ -833,6 +847,8 @@ static void hid_process_command(const hid_packet_t *command, hid_packet_t *reply
         out[24] = direct_status();
         out[25] = 1u; // Input swap supported
         out[26] = peq_get_swap();
+        out[34] = 1u; // Diagnostic routing supported.
+        out[35] = log_outputs;
         out[27] = 1u; // Remote BOOTSEL v1
 #ifdef DAC_AB
         if (watchdog_hw->scratch[0]-AB_NORMAL<2u) {
