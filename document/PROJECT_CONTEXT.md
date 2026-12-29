@@ -6,7 +6,7 @@ Build a low-cost USB DAC using a Waveshare RP2350-Plus development board with 16
 
 ## Development checkpoint, 2026-12-28
 
-On `feature/v1.5-diagnostics` the project board returned to slot A, build `2e334e1` (CRC `5C09FD1F`), after the controlled watchdog test. Slot B contains the attempted trial and is available for the next normal update. Both logs were off at handoff. The firmware version label still reads v1.2.0-dev. Use **Info** to identify the installed Git revision independently of the source branch.
+On 2026-12-29 both slots held 2e334e1 (CRC 5C09FD1F) after the [preset round trip](AB-UPDATES.md). Slot A was active with Acoustic and both logs off. This installed build still displays v1.2.0-dev. Use **Info** to check the Git revision. The local 1.5.0-rc1 candidate awaits hardware testing.
 
 The [A/B test record](AB-UPDATES.md) covers browser and native installation, the watchdog trial and the limits of preset verification. The [v1.5 checklist](ROADMAP.md#v15-diagnostics-plan) tracks remaining hardware checks. Start the Windows stream investigation with Spotify alone in shared mode. Background game audio was a possible confounder during the last session.
 

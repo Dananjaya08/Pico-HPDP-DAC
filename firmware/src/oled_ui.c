@@ -100,6 +100,9 @@ static void adjust_selected(int direction)
     dirty = true;
 }
 
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif
 #ifndef FW_GIT_SHA
 #define FW_GIT_SHA "unknown"
 #endif
@@ -210,7 +213,7 @@ static void draw_debug(void)
 static void draw_info(void)
 {
     oled_draw_text(2, 1, "PICO HPDP DAC", 1, true);
-    oled_draw_text(2, 13, "FW v1.2.0-dev", 1, false);
+    oled_draw_text(2, 13, "FW v" FW_VERSION, 1, false);
 #ifdef DAC_AB
     const uint32_t slot = watchdog_hw->scratch[0] - AB_NORMAL;
     oled_draw_text(86, 13, slot == 0 ? "Slot A" : slot == 1 ? "Slot B" : "Trial", 1, false);

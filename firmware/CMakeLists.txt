@@ -9,6 +9,7 @@ set(PICO_TINYUSB_PATH "${CMAKE_CURRENT_LIST_DIR}/third_party/tinyusb" CACHE PATH
 include(pico_sdk_import.cmake)
 
 project(pico_dac_stage3a C CXX ASM)
+set(HPDP_VERSION "1.5.0-rc1")
 
 find_package(Git QUIET)
 set(FW_GIT_SHA "unknown")
@@ -108,6 +109,8 @@ pico_enable_stdio_uart(pico_dac_stage3a 0)
 pico_enable_stdio_usb(pico_dac_stage3a 0)
 pico_set_binary_type(pico_dac_stage3a copy_to_ram)
 pico_set_program_name(pico_dac_stage3a "Pico HPDP DAC")
+pico_set_program_version(pico_dac_stage3a "${HPDP_VERSION}")
+target_compile_definitions(pico_dac_stage3a PRIVATE FW_VERSION=\"${HPDP_VERSION}\")
 # Keep the RP2350-E10 workaround block one sector below the 64 KiB preset ring.
 if (PICO_RP2350_A2_SUPPORTED)
     set_property(TARGET pico_dac_stage3a PROPERTY PICOTOOL_EXTRA_UF2_ARGS "--abs-block;0x10feff00")
