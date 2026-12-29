@@ -6,7 +6,7 @@
 
 A USB stereo DAC with a ten-band parametric equalizer, built around a **Waveshare RP2350-Plus 16 MB** and a **PCM5102A**. Tune a band from the OLED or drag its point in the browser. The RP2350 processes the audio, so you can close the controller and keep listening.
 
-**Current source v1.1.0** | [OLED menu](#oled-and-buttons) | [Changes and tests](document/ROADMAP.md#v110---oled-menu-and-clip-indicator)
+**v1.5.0-rc1 source prerelease** | [Release notes](document/V1_5_RC1.md) | [OLED menu](#oled-and-buttons) | [Experimental A/B updater](document/AB-UPDATES.md)
 
 **[v1.0.0 source release](document/V1_RELEASE.md)** · UAC2 · 16-bit and 24-bit stereo · 44.1, 48, 88.2 and 96 kHz · USB audio, control and logs over one cable
 
@@ -272,7 +272,7 @@ The stages cover Direct, DSP baseline, ten-band PEQ, bass, width, crossfeed, bal
 
 Fixed-format checks also flag USB audio interface changes, accepted rate requests, mount or power events and PCM verification restarts for **REVIEW**. A close and reopen can occur between two identical format readings. The report lists the events in order and gives the board uptime at the end of the reporting interval. A verification restart alone does not establish a USB restart. Keep the raw log to distinguish the two.
 
-On v1.2.0-dev builds reporting `perf=1`, USB and UART fixed-format tests use the same one-second load and temperature snapshots as HID. Leave the controller connected for live edits. No extra HID client is required. The first row sets a baseline. Each following row covers approximately one second. The report shows average and peak load readings, estimated chip temperature, mean and peak audio IRQ duration, remaining block time, PCM24 clamps and DSP update counts. The mean IRQ weights each block equally. Peak CPU is the highest one-second load reading. Missing timing windows or a measured IRQ reaching the budget trigger REVIEW. Clamps are diagnostic and do not change the transport verdict.
+On builds reporting `perf=1`, USB and UART fixed-format tests use the same one-second load and temperature snapshots as HID. Leave the controller connected for live edits. No extra HID client is required. The first row sets a baseline. Each following row covers approximately one second. The report shows average and peak load readings, estimated chip temperature, mean and peak audio IRQ duration, remaining block time, PCM24 clamps and DSP update counts. The mean IRQ weights each block equally. Peak CPU is the highest one-second load reading. Missing timing windows or a measured IRQ reaching the budget trigger REVIEW. Clamps are diagnostic and do not change the transport verdict.
 
 For a 30-second comparison, keep the saved preset and track fixed at 24/96. Leave sliders alone for 15 seconds, then drag one gain slider for 15 seconds. Compare the **No swaps** and **With swaps** lines. Any DSP update counts as a swap. Settings are snapshots of requested values and can miss changes between reports. Older firmware still supports the original transport checks.
 
