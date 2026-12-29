@@ -69,11 +69,22 @@ Run `node tools/Tests/test_ab_update.js <package.bin>` and compile `firmware/tes
 
 - [x] Native HID installation confirmed. The running app reported slot A with CRC `BDD2A0F8`, matching build `89609f3`. Chrome initially listed no loader.
 - [x] On 2026-12-28 the automatic native installer switched B (67e4d1b, CRC 3A14E04C) to A (2e334e1, CRC 5C09FD1F) with no physical loader entry. GET_INFO verified the target CRC and slot. All 18 names, active preset 7, its ten band records and DSP settings matched. COM14 resumed reports.
-- [ ] Check the contents of inactive custom presets separately.
+- [x] Recalled the inactive custom preset ID 8 (high load dsp) after each update. Its DSP settings and ten bands matched the original. Other inactive slots were checked by name only.
 - [x] User confirmed browser update A to B on 67e4d1b. Native GET_INFO subsequently confirmed B and its CRC.
 
 For a browser retest, use **Check connection** on the updater to record the running slot and CRC. Upload a different application package through the browser. Verify B, compare its CRC with the selected package and check **Menu > Info** for the Git revision and slot. Repeat for A. Earlier builds including `89609f3` display only the revision. A successful swap alone does not test failure recovery.
 - [x] On 2026-12-29, holding BACK while tapping RESET entered the HID updater. Its HPDPAB01 reply identified confirmed slot A.
 - [x] Holding BOOT while tapping RESET exposed the RP2350 drive. INFO_UF2.TXT reported UF2 Bootloader v1.1 and picotool confirmed 16 MB flash. Normal operation resumed on slot A (2e334e1, CRC 5C09FD1F). This checked ROM access and return to the application without rewriting firmware.
-- [x] 2026-12-28 controlled hardware rollback using d0692de. Slot B trial C2B6FD4C sent its marker at 1.53 s after the install acknowledgement. Original slot A (2e334e1, 5C09FD1F) verified at 9.58 s, including matching 18 preset names, active ID 7, active DSP and ten bands. Slot B holds a spent trial until the next update. Physical power interruption remains untested.
-- [ ] Verify actual playback, preset saves, and reboot persistence on both slots before merging.
+- [x] 2026-12-28 controlled hardware rollback using d0692de. Slot B trial C2B6FD4C sent its marker at 1.53 s after the install acknowledgement. Original slot A (2e334e1, 5C09FD1F) verified at 9.58 s, including matching 18 preset names, active ID 7, active DSP and ten bands. The next normal update replaced this spent trial. Physical power interruption remains untested.
+- [x] On 2026-12-29 build 2e334e1 passed A to B to A. Temporary ID 17 saved different preamp values on A and B and survived each reboot. Acoustic (ID 6), its full settings and all 18 names matched after cleanup. ID 17 was empty again and both logs stayed off.
+- [ ] Verify playback on both slots with the release candidate before merging.
+
+### Repeat the preset test on a development board
+
+This writes both application slots and replaces the previous fallback image. Use one DAC with the exact running package. Stop audio, disable exclusive access, mute the amp, close controllers and monitors, save edits, and turn off Direct and channel swap. Check the preset IDs first. In this example 17 is empty and 8 is the saved reference.
+
+```powershell
+python tools/Tests/preset_roundtrip.py tools/Firmware/AB/Application-2e334e1.bin --empty 17 --reference 8
+```
+
+Type TEST only after checking the preflight. Keep USB connected through both installations. The script checks the temporary name and contents before deleting it. If interrupted, inspect the newest report in `tools/Reports/Presets`, verify the running slot and compare the probe name and settings before manual cleanup. This checks same-version persistence. Cross-version migration and physical power loss need separate tests.
