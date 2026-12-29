@@ -323,6 +323,8 @@ bootConfirm.addEventListener("click",async()=>{
     const state=await command(5);
     if(device!==target)return;
     if(state[18]&1)throw Error("Preset save pending. Wait for it to finish and retry.");
+    if(state[18]&2)throw Error("Preset storage error. Back up your settings and resolve the error first.");
+    if(state[18]&4)throw Error("Unsaved edits. Save or reload the preset before restarting.");
     await command(0x20,a=>a.set(new TextEncoder().encode("BOOTSEL"),4));
     if(device===target)await disconnect();
     if(!device){

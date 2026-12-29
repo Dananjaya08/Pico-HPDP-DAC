@@ -44,6 +44,13 @@ vm.runInNewContext(code.slice(code.indexOf("const bootOpen="),code.indexOf("cons
     await confirm.click();
     assert.match(elements["#bootMessage"].textContent,/pending/);
     assert.equal(sent.length,0);
+    for (const [flags,message] of [[2,/storage error/],[4,/Unsaved edits/]]) {
+        saving = flags;
+        open.click();
+        await confirm.click();
+        assert.match(elements["#bootMessage"].textContent,message);
+        assert.equal(sent.length,0);
+    }
     saving = false;
     open.click();
     await Promise.all([confirm.click(),confirm.click()]);

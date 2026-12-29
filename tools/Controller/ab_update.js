@@ -153,7 +153,10 @@ else {
       if(dev.productId===DAC){
         const info=await request(dev,1);
         check(info[28]===1,"Install the loader UF2 once using physical BOOTSEL first.");
-        check(!((await request(dev,5))[18]&1),"Save pending. Wait and retry.");
+        const flags=(await request(dev,5))[18];
+        check(!(flags&1),"Save pending. Wait and retry.");
+        check(!(flags&2),"Preset storage error. Back up your settings and resolve the error first.");
+        check(!(flags&4),"Unsaved edits. Save or reload the preset before updating.");
         await request(dev,0x20,[2,...new TextEncoder().encode("DACUPDATE")]);
         await close(dev);
         needLoader=true;
